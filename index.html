@@ -627,6 +627,11 @@ async function loadProducts(){
           const chLine = channel==='telegram'
             ? `🔘 Tombol TG: "${esc((v.label_tg||'').trim()||v.name)}"${v.description_tg?` — ${esc(v.description_tg)}`:''}`
             : `⌨️ Action word WA: ${v.action_word?`"${esc(v.action_word)}"`:'(pakai kode varian)'}${v.description_wa?` — ${esc(v.description_wa)}`:''}`;
+          // Ronde 9: ID supplier efektif — varian bila terisi, kalau kosong
+          // ID produk. Tampilkan hanya untuk produk supplier (bukan manual).
+          const effSpid = (v.supplier_product_id||'').trim() || (p.supplier_product_id||'').trim();
+          const spidLine = (p.supplier && p.supplier!=='manual' && effSpid)
+            ? `<p class="muted" style="font-size:12px;margin:2px 0 0">🔗 Supplier ID: <span class="mono">${esc(effSpid)}</span>${(v.supplier_product_id||'').trim()?' (varian)':' (produk)'}</p>` : '';
           return `
           <div style="border-top:1px solid var(--border);padding:8px 0">
             <div class="flex"><b>${esc(v.name)}</b><span class="badge mono">${esc(v.code||'')}</span><span>${rupiah(v.price)}</span><span class="badge">${esc(v.duration||'-')}</span><span class="badge">${esc(v.kind||'-')}</span><span class="badge">${esc(v.stock_type)}</span><span class="badge ${v.enabled?'ok':'warn'}">${v.enabled?'Aktif':'Nonaktif'}</span>
@@ -635,6 +640,7 @@ async function loadProducts(){
             <button class="btn sm ghost" onclick="editVariant(${v.id})">Edit</button>
             ${stockable?`<button class="btn sm ghost" onclick="scrollToStock(${v.id})">📦 Stok</button>`:''}</div>
             <p class="muted" style="font-size:12px;margin:4px 0 0">${chLine}</p>
+            ${spidLine}
             <div data-vform="${v.id}"></div>
             ${v.delivery_template?`<details><summary style="font-size:12px;color:var(--muted)">Template pengiriman</summary><pre class="mono" style="white-space:pre-wrap">${esc(v.delivery_template)}</pre></details>`:''}
             ${stockable?'':`<p class="muted" style="font-size:12px">🔧 ${esc(v.stock_type)} — diproses supplier, tidak pakai stok.</p>`}
@@ -648,7 +654,10 @@ async function loadProducts(){
       const keyWarn = (g!=='manual' && ks && !ks.filled) ? ` <span class="badge warn">🔑 Key belum diisi — produk di grup ini tidak bisa diaktifkan (isi di tab Integrasi: ${esc((ks.missing||[]).join(', '))})</span>` : '';
       return `<h3 style="margin:14px 0 6px">${esc(SUPPLIER_LABELS[g]||g)} — ${groups[g].length} produk${keyWarn}</h3>` + groups[g].map(cardHtml).join('');
     }).join('') : '<p class="muted">Belum ada produk.</p>');
-    renderStockSection(list);
+    // Ronde 9: bagian Stok mengikuti filter supplier yang sama dengan
+    // kartu produk (dulu selalu list penuh — filter aktif + 0 produk
+    // tetap menampilkan semua stok di bawah, membingungkan).
+    renderStockSection(shown);
   }catch(e){ handleLoadError(e, 'products'); }
 }
 // Bagian Stok — TERPISAH dari kartu produk (WA & TG). Satu sumber stok per
@@ -905,6 +914,9 @@ const VARIANT_KINDS = ['','private','sharing','member','invite','akun','smm','to
 const VARIANT_STOCK_TYPES = ['otomatis','manual','smm','supplier','panel','topup'];
 function editVariant(id){
   const v = (window._products||[]).flatMap(p=>p.variants||[]).find(x=>x.id===id); if(!v) return;
+  // Ronde 9: ID produk supplier untuk placeholder field spid varian.
+  const prod = (window._products||[]).find(p=>(p.variants||[]).some(x=>x.id===id));
+  const prodSpid = (prod && prod.supplier_product_id) ? String(prod.supplier_product_id) : '';
   const box = document.querySelector(`[data-vform="${id}"]`); if(!box) return;
   box.innerHTML = `
     <div class="card plain" style="box-shadow:none;margin-top:8px">
@@ -927,6 +939,8 @@ function editVariant(id){
       <textarea id="vfTpl">${esc(v.delivery_template||'')}</textarea>
       <label>Link (untuk OTP — dipakai {{link}} di template kalau stok tidak punya link sendiri; kosongkan kalau tidak pakai)</label>
       <input id="vfLink" value="${esc(v.link||'')}" placeholder="https://...">
+      <label>Supplier Product ID / Service ID (kosongkan = pakai ID produk — isi kalau varian ini terhubung ke produk supplier yang berbeda, mis. varian ChatGPT lain)</label>
+      <input id="vfSpid" value="${esc(v.supplier_product_id||'')}" placeholder="${esc(prodSpid)}">
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfEnabled" ${v.enabled?'checked':''}> Aktif (tampil di katalog bot)</label>
       <h3 style="margin-top:10px">📱 WhatsApp</h3>
       <label>Deskripsi WA (petunjuk: "ketik 1 untuk Beli…")</label>
@@ -960,6 +974,7 @@ async function saveVariantForm(id){
     stock_type: document.getElementById('vfStockType').value,
     delivery_template: document.getElementById('vfTpl').value,
     link: document.getElementById('vfLink').value.trim(),
+    supplier_product_id: document.getElementById('vfSpid').value.trim(),
     enabled: document.getElementById('vfEnabled').checked,
     description_wa: document.getElementById('vfDescWa').value,
     action_word: document.getElementById('vfActionWord').value.trim(),
