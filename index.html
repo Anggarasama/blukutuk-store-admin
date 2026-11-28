@@ -246,7 +246,7 @@
     </div>
     <div class="card" id="stockCard">
       <h2><span class="dot" style="background:linear-gradient(135deg,#0ea5e9,#22d3ee)"></span>📦 Stok — satu sumber per varian</h2>
-      <p class="muted">Stok (<b>stock_items</b>) tetap <b>SATU pool bersama per varian</b> untuk WhatsApp &amp; Telegram — tidak ada stok per channel. Order dari WA maupun TG mengambil dari stok varian yang sama, dan hitungan "Tersedia" di kartu produk WA/TG selalu sama dengan di sini. Isi stok <b>hanya di bagian ini</b> (jangan duplikasi di kartu produk) supaya jumlah &amp; isinya tidak pernah beda antar tampilan. Varian <b>otomatis</b> diisi dengan akun email/password (satu baris per akun); varian <b>manual</b> cukup diisi <b>angka</b> jumlah stoknya.</p>
+      <p class="muted">Stok (<b>stock_items</b>) tetap <b>SATU pool bersama per varian</b> untuk WhatsApp &amp; Telegram — tidak ada stok per channel. Order dari WA maupun TG mengambil dari stok varian yang sama, dan hitungan "Tersedia" di kartu produk WA/TG selalu sama dengan di sini. Isi stok <b>hanya di bagian ini</b> (jangan duplikasi di kartu produk) supaya jumlah &amp; isinya tidak pernah beda antar tampilan. Varian <b>otomatis</b> diisi dengan akun email/password (satu baris per akun); varian <b>manual</b> cukup diisi <b>angka</b> jumlah stoknya. Produk yang toggle &ldquo;🔗 Gabung stok Sharing + Private&rdquo;-nya aktif memakai <b>SATU kolam gabungan</b> untuk varian Private + Sharing sedurasi (1 akun = 2 slot Sharing / 1 Private) — tabel stoknya ditampilkan per kolam di bawah.</p>
       <div id="stockSection"><p class="muted">Memuat…</p></div>
     </div>
     <div class="card">
@@ -670,12 +670,21 @@ function renderStockSection(list){
   });
   box.innerHTML = prods.map(({p, vs})=>`
     <h3 style="margin:14px 0 6px">${esc(p.name)} <span class="badge cyan">${esc(p.supplier)}</span></h3>` +
-    vs.map(v=>{
+    vs.map((v, vi)=>{
+      // Ronde 8: header kolam gabungan — sekali per kolam, sebelum
+      // varian pertamanya. Stok kolam TIDAK dipecah lagi per varian.
+      let head = '';
+      if(v.pool_key && !vs.slice(0, vi).some(x=>x.pool_key===v.pool_key)){
+        const st = v.pool_stats || {};
+        const fr = Number(st.fresh||0), hf = Number(st.half||0);
+        head = `<div style="border:1px dashed var(--border);border-radius:8px;padding:8px;margin:10px 0 2px">🔗 <b>Gabungan — Private + Sharing${v.pool_label?` (${esc(v.pool_label)})`:''}</b> <span class="badge cyan">Kolam gabungan</span><br><span class="muted" style="font-size:12px">Akun utuh: <b>${fr}</b> · Setengah terisi: <b>${hf}</b> · Slot Sharing tersisa: <b>${2*fr+hf}</b> — Private tampil ${fr} · Sharing tampil ${fr+hf}</span></div>`;
+      }
+      const poolBadge = v.pool_key ? ' <span class="badge cyan">🔗 Gabungan</span>' : '';
       if(v.stock_type==='manual'){
         const cur = (v.manual_stock ?? v.stock_available ?? 0);
-        return `
+        return head + `
     <div id="stok-${v.id}" style="border-top:1px solid var(--border);padding:8px 0">
-      <div class="flex"><b>${esc(v.name)}</b><span class="badge mono">${esc(v.code||'')}</span><span>${rupiah(v.price)}</span><span class="badge">${esc(v.stock_type)}</span><span class="badge ${((cur)>0)?'ok':'warn'}">Tersedia: <b data-stockcount="${v.id}">${cur}</b></span></div>
+      <div class="flex"><b>${esc(v.name)}</b>${poolBadge}<span class="badge mono">${esc(v.code||'')}</span><span>${rupiah(v.price)}</span><span class="badge">${esc(v.stock_type)}</span><span class="badge ${((cur)>0)?'ok':'warn'}">Tersedia: <b data-stockcount="${v.id}">${cur}</b></span></div>
       <div class="manual-stock">
         <label for="ms-${v.id}">Stok (angka)</label>
         <div class="flex">
@@ -686,9 +695,9 @@ function renderStockSection(list){
       </div>
     </div>`;
       }
-      return `
+      return head + `
     <div id="stok-${v.id}" style="border-top:1px solid var(--border);padding:8px 0">
-      <div class="flex"><b>${esc(v.name)}</b><span class="badge mono">${esc(v.code||'')}</span><span>${rupiah(v.price)}</span><span class="badge">${esc(v.stock_type)}</span><span class="badge ${((v.stock_available??0)>0)?'ok':'warn'}">Tersedia: <b data-stockcount="${v.id}">${v.stock_available??0}</b></span></div>
+      <div class="flex"><b>${esc(v.name)}</b>${poolBadge}<span class="badge mono">${esc(v.code||'')}</span><span>${rupiah(v.price)}</span><span class="badge">${esc(v.stock_type)}</span><span class="badge ${((v.stock_available??0)>0)?'ok':'warn'}">Tersedia: <b data-stockcount="${v.id}">${v.stock_available??0}</b></span></div>
       <details data-stock="${v.id}" ontoggle="if(this.open) loadVariantStock(${v.id}, true)">
         <summary style="font-size:12px;color:var(--muted)">📦 Database Stok — Tersedia: <b data-stockcount="${v.id}">${v.stock_available??0}</b> <span class="muted">(klik untuk lihat / tambah stok)</span></summary>
         <div data-stockbox="${v.id}"><p class="muted">Klik "Muat / Refresh Stok" untuk melihat isi stok.</p></div>
@@ -785,7 +794,8 @@ function editProduct(id){
           </select></div>
         <div><label>&nbsp;</label>
           <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfNoteReq" ${p.note_required?'checked':''}> Catatan wajib (mis. produk invite — pembeli wajib isi email)</label>
-          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfEnabled" ${p.enabled?'checked':''}> Aktif (tampil di katalog bot)</label></div>
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfEnabled" ${p.enabled?'checked':''}> Aktif (tampil di katalog bot)</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfSharedStock" ${p.shared_stock?'checked':''}> 🔗 Gabung stok Sharing + Private — varian Private &amp; Sharing dengan durasi sama memakai satu kolam stok (1 akun = 2 slot Sharing / 1 Private). Pastikan kind varian sudah diisi Private/Sharing.</label></div>
       </div>
       <div id="pfSmmWrap" style="display:none">
         <div class="row">
@@ -820,6 +830,7 @@ async function saveProductForm(id){
     category: document.getElementById('pfCat').value,
     note_required: document.getElementById('pfNoteReq').checked,
     enabled: document.getElementById('pfEnabled').checked,
+    shared_stock: document.getElementById('pfSharedStock').checked,
   };
   // Ronde 7c: produk SMM ikut menyimpan penugasan sub-grup/kategori.
   if(document.getElementById('pfCat').value === 'smm'){
@@ -975,14 +986,23 @@ async function loadVariantStock(id, onlyIfNotLoaded){
   if(onlyIfNotLoaded && box.dataset.loaded) return;
   box.innerHTML = '<p class="muted">Memuat stok…</p>';
   try{
-    const rows = await api('/variants/'+id+'/stock');
+    const data = await api('/variants/'+id+'/stock');
+    // Ronde 8: respons objek {rows, display, pool}. display = angka
+    // "Tersedia" varian ini (angka tampilan kolam bila anggota kolam)
+    // — JANGAN timpa dengan hitungan mentah, itu merusak angka kolam.
+    const rows = Array.isArray(data) ? data : (data.rows || []);
+    const display = Array.isArray(data) ? rows.filter(r=>r.status==='available').length : data.display;
+    const pool = Array.isArray(data) ? null : data.pool;
     box.dataset.loaded = '1';
-    const avail = rows.filter(r=>r.status==='available').length;
     // Update SEMUA hitungan "Tersedia" varian ini — badge di kartu produk
     // (WA/TG) dan di bagian Stok — supaya selalu sama tanpa render ulang.
-    document.querySelectorAll(`[data-stockcount="${id}"]`).forEach(el=>{ el.textContent = avail; });
+    document.querySelectorAll(`[data-stockcount="${id}"]`).forEach(el=>{ el.textContent = display; });
+    const poolNote = pool ? `<p class="muted" style="font-size:12px">🔗 Kolam gabungan${pool.label?` (${esc(pool.label)})`:''} — akun utuh: <b>${pool.fresh}</b> · setengah: <b>${pool.half}</b> · slot Sharing tersisa: <b>${pool.freeSlots}</b>. Tabel di bawah ini isi SELURUH kolam (semua varian anggota).</p>` : '';
+    const headRow = pool
+      ? '<tr><th>Email</th><th>Password</th><th>Link</th><th>Varian</th><th>Slot</th><th>Status</th><th>Kode Pesanan</th><th>Tanggal</th><th></th></tr>'
+      : '<tr><th>Email</th><th>Password</th><th>Link</th><th>Status</th><th>Kode Pesanan</th><th>Tanggal</th><th></th></tr>';
     box.innerHTML = rows.length
-      ? '<table><tr><th>Email</th><th>Password</th><th>Link</th><th>Status</th><th>Kode Pesanan</th><th>Tanggal</th><th></th></tr>'+rows.map(r=>{ const p=r.payload||{}; return `<tr><td class="mono">${esc(p.email||'-')}</td><td class="mono">${esc(p.password||'-')}</td><td class="mono">${p.link?`<a href="${esc(p.link)}" target="_blank" rel="noopener">🔗 link</a>`:'-'}</td><td><span class="badge ${r.status==='available'?'ok':''}">${esc(r.status)}</span></td><td class="mono">${esc(r.order_code||'-')}</td><td class="muted">${esc((r.created_at||'').slice(0,16))}</td><td>${r.status==='available'?`<button class="btn sm danger" onclick="deleteStock(${r.id},${id})">Hapus</button>`:''}</td></tr>`; }).join('')+'</table>'
+      ? poolNote + '<table>' + headRow + rows.map(r=>{ const p=r.payload||{}; const extra = pool ? `<td>${esc(r.variant_name||'-')}</td><td>${esc(r.slot_label||'-')}</td>` : ''; return `<tr><td class="mono">${esc(p.email||'-')}</td><td class="mono">${esc(p.password||'-')}</td><td class="mono">${p.link?`<a href="${esc(p.link)}" target="_blank" rel="noopener">🔗 link</a>`:'-'}</td>${extra}<td><span class="badge ${r.status==='available'?'ok':''}">${esc(r.status)}</span></td><td class="mono">${esc(r.order_code||'-')}</td><td class="muted">${esc((r.created_at||'').slice(0,16))}</td><td>${r.status==='available'?`<button class="btn sm danger" onclick="deleteStock(${r.id},${id})">Hapus</button>`:''}</td></tr>`; }).join('')+'</table>'
       : '<p class="muted">Belum ada stok untuk varian ini.</p>';
   }catch(e){ box.innerHTML = '<p class="muted">Gagal memuat stok: '+esc(e.message)+'</p>'; }
 }
