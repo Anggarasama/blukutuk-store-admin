@@ -1086,11 +1086,12 @@ async function loadOrders(){
     hideTokenBanner();
     document.getElementById('orders').innerHTML = list.length
       ? '<table><tr><th>Kode</th><th>Produk</th><th>Pembeli</th><th>Total</th><th>Status</th><th>Aksi</th></tr>'+list.map(o=>`<tr>
-        <td class="mono">${esc(o.code)}</td><td>${esc(o.product_name)} — ${esc(o.variant_name)}<br><span class="muted">${esc(o.channel)} · ${esc(o.supplier||'')}</span>${o.notes?`<br><span class="muted">📝 ${esc(o.notes)}</span>`:''}</td>
+        <td class="mono">${esc(o.code)}</td><td>${esc(o.product_name)} — ${esc(o.variant_name)}<br><span class="muted">${esc(o.channel)} · ${esc(o.supplier||'')}</span>${o.supplier_status?`<br><span class="muted">Status supplier: ${esc(o.supplier_status)}</span>`:''}${o.notes?`<br><span class="muted">📝 ${esc(o.notes)}</span>`:''}</td>
         <td>${esc(o.buyer_name||'')} <span class="muted">${esc(o.buyer_contact||'')}</span></td><td>${rupiah(o.total)}</td>
         <td><span class="badge">${esc(o.status)}</span></td>
         <td><button class="btn sm" onclick="orderDetail('${esc(o.code)}')">Detail</button>
         ${o.supplier==='lhie'&&o.supplier_order_id?`<button class="btn sm ghost" onclick="checkDelivery('${esc(o.code)}')">Cek Delivery</button>`:''}
+        ${(o.supplier==='lollipop'||o.supplier==='buzzerpanel')&&o.supplier_order_id&&o.status==='delivered'?`<button class="btn sm ghost" onclick="checkDelivery('${esc(o.code)}')">Cek Status</button>`:''}
         </td></tr>`).join('')+'</table>'
       : '<p class="muted">Tidak ada pesanan yang cocok.</p>';
     window._orders = list;
@@ -1099,7 +1100,7 @@ async function loadOrders(){
 async function orderDetail(code){
   try{
     const o = await api('/orders/'+encodeURIComponent(code));
-    const note = prompt(`Pesanan ${o.code}\nStatus: ${o.status}\nProduk: ${o.product_name} — ${o.variant_name}\nTotal: ${rupiah(o.total)}\nSupplier order: ${o.supplier_order_id||'-'}\nCatatan pembeli: ${o.notes||'-'}\n\nTulis catatan / ubah status? Kosongkan untuk batal.\nStatus baru (waiting_payment/paid/delivered/completed/complaint/cancelled) — ketik di bawah, atau ketik DELIVER:isi untuk tandai terkirim.`, '');
+    const note = prompt(`Pesanan ${o.code}\nStatus: ${o.status}\nProduk: ${o.product_name} — ${o.variant_name}\nTotal: ${rupiah(o.total)}\nSupplier order: ${o.supplier_order_id||'-'}\nStatus supplier: ${o.supplier_status||'-'}${o.supplier_status_at?` (terakhir dicek ${String(o.supplier_status_at).slice(0,16).replace('T',' ')})`:''}\nCatatan pembeli: ${o.notes||'-'}\n\nTulis catatan / ubah status? Kosongkan untuk batal.\nStatus baru (waiting_payment/paid/delivered/completed/complaint/cancelled) — ketik di bawah, atau ketik DELIVER:isi untuk tandai terkirim.`, '');
     if(note===null||!note) return;
     if(note.startsWith('DELIVER:')){
       await api('/orders/'+encodeURIComponent(code)+'/deliver',{method:'POST',body:JSON.stringify({delivered_item:note.slice(8)})});
@@ -1115,7 +1116,7 @@ async function orderDetail(code){
   }catch(e){ toast(e.message); }
 }
 async function checkDelivery(code){
-  try{ const r = await api('/orders/'+encodeURIComponent(code)+'/check-delivery',{method:'POST',body:'{}'}); toast(r.state?('Status Lhie: '+r.state):(r.message||'Dicek.')); loadOrders(); }catch(e){ toast(e.message); }
+  try{ const r = await api('/orders/'+encodeURIComponent(code)+'/check-delivery',{method:'POST',body:'{}'}); toast(r.state?('Status '+(r.label||'Lhie')+': '+r.state+(r.orderStatus?(' — order: '+r.orderStatus):'')):(r.message||'Dicek.')); loadOrders(); }catch(e){ toast(e.message); }
 }
 // Teks kolom Stok di tab Supplier — dibaca dari stock_info (JSON string).
 //   Lhie: {stock: N} -> angka "N" (stok hasil sync terakhir).
