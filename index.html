@@ -188,6 +188,7 @@
   <button data-tab="integrasi">🔑 Integrasi</button>
   <button data-tab="pengaturan">⚙️ Pengaturan</button>
   <button data-tab="sosmed">🌐 Sosmed</button>
+  <button data-tab="grupkatalog">📁 Grup Katalog</button>
   <button data-tab="link">🔗 Link</button>
 </nav>
 <main>
@@ -434,6 +435,17 @@
     </div>
   </section>
 
+  <!-- GRUP KATALOG — RONDE 23 -->
+  <section id="tab-grupkatalog">
+    <div class="card">
+      <h2><span class="dot" style="background:linear-gradient(135deg,#7c3aed,#a78bfa)"></span>📁 Grup Katalog</h2>
+      <p class="muted">Grup-grup di pemilih <b>Katalog</b> bot (1. Premium App, 2. Kebutuhan Sosmed, …). Grup dibaca bot <b>langsung dari sini</b> — tambah/edit/hapus/aktifkan grup, katalog langsung berubah tanpa restart bot. Satu grup berisi satu/beberapa kategori produk: grup berisi <b>Sosmed</b> membuka pemilih sub-grup SMM, grup berisi <b>Digital/Panel</b> membuka daftar aplikasi Premium App, grup lain membuka daftar produk langsung. Menghapus grup <b>tidak menghapus produknya</b> (produk terikat kategori, bukan grup) — tapi bila kategorinya tidak dilindungi grup aktif lain, produk itu tidak bisa dibuka dari katalog sampai ada grup lain yang menampung kategorinya.</p>
+      <div class="flex"><button class="btn" onclick="newGrupKatalog()">+ Tambah Grup</button><button class="btn ghost" onclick="loadGrupKatalog()">↻ Muat ulang</button></div>
+      <div id="grupKatForm"></div>
+      <div id="grupKatalog"><p class="muted">Memuat…</p></div>
+    </div>
+  </section>
+
   <!-- LINK — REDIRECT & BIO -->
   <section id="tab-link">
     <div class="card">
@@ -549,6 +561,7 @@ document.querySelectorAll('#tabs button').forEach(b=>{
     if(b.dataset.tab==='teks') loadChannelTexts();
     if(b.dataset.tab==='integrasi') loadIntegrations();
     if(b.dataset.tab==='sosmed') loadSmmGroups();
+    if(b.dataset.tab==='grupkatalog') loadGrupKatalog();
     if(b.dataset.tab==='link') loadLinks();
   };
 });
@@ -1765,6 +1778,125 @@ async function deleteLink(id){
   try{
     await api('/redirects/'+id,{method:'DELETE'});
     toast('Link dihapus.'); _scrollAnchorSel = '#link-'+id; loadLinks();
+  }catch(e){ toast(e.message); }
+}
+// ---------- GRUP KATALOG (ronde 23) ----------
+// Grup katalog dibaca bot langsung dari database — tambah/edit/hapus/
+// aktifkan di sini, katalog langsung berubah tanpa restart bot.
+const GRUPKAT_CATS = { digital:'Digital — akun premium', panel:'Panel — server game', smm:'Sosmed — SMM', topup:'Top up Game' };
+async function loadGrupKatalog(){
+  try{
+    const list = await api('/catalog-groups');
+    hideTokenBanner();
+    window._grupKatalog = list;
+    renderGrupKatalog();
+  }catch(e){ handleLoadError(e, 'grupKatalog'); }
+}
+function grupKatUncoveredText(r){
+  const unc = r.uncovered_categories || [];
+  if(!unc.length) return '';
+  return 'Kategori ' + unc.map(c=>'<b>'+esc(GRUPKAT_CATS[c]||c)+'</b>').join(', ') + ' tidak dilindungi grup aktif lain — produknya tidak bisa dibuka dari katalog bila grup ini dihapus/dinonaktifkan.';
+}
+function renderGrupKatalog(){
+  // Ronde 19: jaga scroll saat daftar grup diganti.
+  const _sk = _takeScrollCapture();
+  try{
+  const list = window._grupKatalog || [];
+  const box = document.getElementById('grupKatalog'); if(!box) return;
+  if(!list.length){ box.innerHTML = '<p class="muted">Belum ada grup katalog — tekan + Tambah Grup.</p>'; return; }
+  box.innerHTML = list.map(r=>{
+    const cats = (r.categories||[]).map(c=>esc(GRUPKAT_CATS[c]||c)).join(', ');
+    const unc = grupKatUncoveredText(r);
+    return `<div class="card plain" id="cg-${r.id}" style="box-shadow:none">
+    <div class="flex" style="justify-content:space-between;align-items:flex-start;gap:8px">
+      <div style="flex:1;min-width:0">
+        <b style="font-size:16px">📁 ${esc(r.label||r.key)}</b> ${Number(r.enabled)?'<span class="muted">· aktif</span>':'<span class="muted">· nonaktif</span>'}
+        <div class="muted" style="font-size:13px">key: <span class="mono">${esc(r.key)}</span> · urutan: ${Number(r.sort_order||0)} · ${Number(r.product_count||0)} produk aktif</div>
+        <div class="muted" style="font-size:13px">Kategori: ${cats || '—'}</div>
+        ${unc ? `<div style="font-size:13px;color:#b45309">⚠️ ${unc}</div>` : ''}
+      </div>
+      <div class="flex" style="flex-wrap:nowrap">
+        <button class="btn sm ghost" onclick="toggleGrupKatalog(${r.id})">${Number(r.enabled)?'⏸️ Nonaktifkan':'▶️ Aktifkan'}</button>
+        <button class="btn sm ghost" onclick="editGrupKatalog(${r.id})">Edit</button>
+        <button class="btn sm ghost" onclick="deleteGrupKatalog(${r.id})">Hapus</button>
+      </div>
+    </div></div>`;
+  }).join('');
+  } finally { _restoreScroll(_sk); }
+}
+function grupKatFormHtml(r){
+  const isEdit = !!r;
+  const v = r || { label:'', key:'', categories:[], sort_order:0, enabled:1 };
+  const cats = v.categories || [];
+  const catBoxes = Object.entries(GRUPKAT_CATS).map(([k,lb])=>`<label style="display:block;font-weight:normal"><input type="checkbox" class="gkCat" value="${k}"${cats.includes(k)?' checked':''} style="width:auto"> ${lb}</label>`).join('');
+  return `
+    <div class="card plain" style="box-shadow:none;margin-top:8px">
+      <h3>${isEdit ? 'Edit Grup — '+esc(v.label||v.key) : 'Tambah Grup Katalog Baru'}</h3>
+      <div class="row">
+        <div><label>Nama grup (tampil di katalog)</label><input id="gkLabel" value="${esc(v.label||'')}" placeholder="Contoh: Top up Game"></div>
+        <div><label>Key (huruf kecil/angka/-)${isEdit ? ' — tidak bisa diubah' : ''}</label><input id="gkKey" value="${esc(v.key||'')}" placeholder="Contoh: topup-game" maxlength="32"${isEdit ? ' disabled' : ''}></div>
+      </div>
+      <label>Kategori produk di grup ini (minimal 1)</label>
+      <div>${catBoxes}</div>
+      <p class="muted" style="font-size:13px">Grup berisi Sosmed → membuka pemilih sub-grup SMM. Grup berisi Digital/Panel → membuka daftar aplikasi Premium App. Grup lain → membuka daftar produk langsung.</p>
+      <div class="row">
+        <div><label>Urutan tampil</label><input id="gkOrder" type="number" value="${Number(v.sort_order||0)}"></div>
+      </div>
+      <label><input type="checkbox" id="gkEnabled" ${Number(v.enabled)?'checked':''} style="width:auto"> Grup aktif (tampil di katalog)</label>
+      <div class="flex" style="margin-top:8px">
+        <button class="btn" onclick="saveGrupKatalog(${isEdit ? v.id : ''})">💾 Simpan Grup</button>
+        <button class="btn ghost" onclick="cancelGrupKatForm()">Batal</button>
+      </div>
+    </div>`;
+}
+function newGrupKatalog(){
+  const box = document.getElementById('grupKatForm'); if(!box) return;
+  box.innerHTML = grupKatFormHtml(null);
+  document.getElementById('gkLabel').focus();
+}
+function editGrupKatalog(id){
+  const r = (window._grupKatalog||[]).find(x=>x.id===id); if(!r) return;
+  const box = document.getElementById('grupKatForm'); if(!box) return;
+  box.innerHTML = grupKatFormHtml(r);
+  document.getElementById('gkLabel').focus();
+}
+function cancelGrupKatForm(){ const box = document.getElementById('grupKatForm'); if(box) box.innerHTML = ''; }
+async function saveGrupKatalog(id){
+  const label = document.getElementById('gkLabel').value.trim();
+  const key = document.getElementById('gkKey').value.trim();
+  const cats = Array.from(document.querySelectorAll('.gkCat:checked')).map(x=>x.value);
+  const sort_order = Number(document.getElementById('gkOrder').value || 0);
+  const enabled = document.getElementById('gkEnabled').checked ? 1 : 0;
+  if(!label) return toast('Nama grup wajib diisi.');
+  if(!id && !key) return toast('Key grup wajib diisi.');
+  if(!cats.length) return toast('Pilih minimal 1 kategori produk.');
+  const body = { label, categories: cats, sort_order, enabled };
+  if(!id) body.key = key;
+  try{
+    if(id) await api('/catalog-groups/'+id,{method:'PUT',body:JSON.stringify(body)});
+    else await api('/catalog-groups',{method:'POST',body:JSON.stringify(body)});
+    if(id) _scrollAnchorSel = '#cg-'+id; _pendingScroll = _captureScroll(); cancelGrupKatForm(); toast(id?'Grup disimpan.':'Grup baru dibuat — langsung tampil di katalog.'); loadGrupKatalog();
+  }catch(e){ toast(e.message); }
+}
+async function toggleGrupKatalog(id){
+  const r = (window._grupKatalog||[]).find(x=>x.id===id); if(!r) return;
+  const turningOff = Number(r.enabled) === 1;
+  if(turningOff && (r.uncovered_categories||[]).length){
+    if(!confirm('Nonaktifkan grup "'+(r.label||r.key)+'"?\n\n'+(r.uncovered_categories||[]).map(c=>GRUPKAT_CATS[c]||c).join(', ')+' tidak dilindungi grup aktif lain — produknya tidak bisa dibuka dari katalog sampai ada grup lain yang menampung kategorinya. Produknya tetap ada di database.')) return;
+  }
+  try{
+    await api('/catalog-groups/'+id,{method:'PUT',body:JSON.stringify({enabled: turningOff?0:1})});
+    toast(turningOff?'Grup dinonaktifkan — langsung hilang dari katalog.':'Grup diaktifkan — langsung tampil di katalog.'); _scrollAnchorSel = '#cg-'+id; loadGrupKatalog();
+  }catch(e){ toast(e.message); }
+}
+async function deleteGrupKatalog(id){
+  const r = (window._grupKatalog||[]).find(x=>x.id===id); if(!r) return;
+  const unc = r.uncovered_categories || [];
+  const warn = unc.length ? '\n\nKategori ' + unc.map(c=>GRUPKAT_CATS[c]||c).join(', ') + ' tidak dilindungi grup aktif lain — produknya tidak bisa dibuka dari katalog sampai ada grup lain yang menampung kategorinya. Produknya tetap ada di database.' : '';
+  if(!confirm('Hapus grup "'+(r.label||r.key)+'"?'+warn)) return;
+  try{
+    await api('/catalog-groups/'+id,{method:'DELETE'});
+    toast('Grup dihapus. Produknya tetap ada di database.'); _scrollAnchorSel = '#cg-'+id; loadGrupKatalog();
   }catch(e){ toast(e.message); }
 }
 function newSmmCategory(){
