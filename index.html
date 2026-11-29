@@ -465,6 +465,55 @@ async function api(path, opts={}){
   return data;
 }
 function esc(s){ return String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+// Ronde 19: posisi scroll tetap di tempat saat daftar dibangun ulang.
+// Setiap render penuh (produk, grup/kategori Sosmed, link, tombol, teks,
+// pesanan, integrasi, stok) menghancurkan DOM lama — termasuk form edit
+// yang panjang — sehingga tinggi halaman menciut dan browser meng-clamp
+// scrollY ke atas. Helper ini menangkap posisi SEBELUM render dan
+// mengembalikannya SESUDAH render secara INSTAN (smooth dimatikan sesaat
+// lewat inline scrollBehavior supaya layar tidak terlihat naik-turun
+// sendiri; prefers-reduced-motion tetap instan karena CSS-nya auto).
+// Anchor: selector kartu yang baru diedit — diisi handler simpan sebelum
+// memuat ulang, dikonsumsi + dibersihkan saat render berikutnya.
+let _scrollAnchorSel = null;
+let _pendingScroll = null;
+function _captureScroll(){
+  const y = window.scrollY || 0;
+  const sel = _scrollAnchorSel;
+  const el = sel ? document.querySelector(sel) : null;
+  return { y, sel, top: el ? el.getBoundingClientRect().top : null, at: Date.now() };
+}
+// Tangkapan yang dibuat handler simpan SEBELUM form di atas daftar ditutup
+// (Sosmed/Link/Tombol: form ada di atas daftar, menutupnya menggeser daftar
+// ke atas) — render berikutnya memakai ini, bukan menangkap ulang posisi
+// yang sudah bergeser. Kedaluwarsa 5 detik supaya tangkapan basi tidak
+// dipakai render lain yang tidak berhubungan.
+function _takeScrollCapture(){
+  if(_pendingScroll && (Date.now() - _pendingScroll.at) < 5000){ const s = _pendingScroll; _pendingScroll = null; return s; }
+  _pendingScroll = null;
+  return _captureScroll();
+}
+function _restoreScroll(s){
+  if(!s) return;
+  const html = document.documentElement;
+  const prev = html.style.scrollBehavior;
+  html.style.scrollBehavior = 'auto';
+  try{
+    // Kartu masih ada: kembalikan posisinya di layar — menangani kartu yang
+    // pindah posisi karena ganti supplier/grup. Kartu sudah dihapus (atau
+    // tersaring pencarian): pakai scrollY mentah; browser meng-clamp bila
+    // halaman memendek, tetangga kartu tetap terlihat.
+    const el = s.sel ? document.querySelector(s.sel) : null;
+    if(el && s.top !== null && s.top !== undefined){
+      window.scrollTo(0, window.scrollY + (el.getBoundingClientRect().top - s.top));
+    } else {
+      window.scrollTo(0, s.y);
+    }
+  } finally {
+    html.style.scrollBehavior = prev;
+    _scrollAnchorSel = null;
+  }
+}
 function rupiah(n){ return 'Rp'+Number(n||0).toLocaleString('id-ID'); }
 function showTokenBanner(){ document.getElementById('tokenBanner').classList.remove('hidden'); }
 function hideTokenBanner(){ document.getElementById('tokenBanner').classList.add('hidden'); }
@@ -653,6 +702,8 @@ async function loadProducts(){
   }catch(e){ handleLoadError(e, 'products'); }
 }
 function renderProductsList(){
+  // Ronde 19: tangkap scroll SEBELUM innerHTML diganti, kembalikan sesudah.
+  const _sk = _takeScrollCapture();
   try{
   const list = window._products || [];
   const keyStatus = window._supplierKeys || {};
@@ -690,7 +741,7 @@ function renderProductsList(){
         ? `<p class="note" style="font-size:12px">⚠️ ${(ks.missing||[]).join(', ')} belum diisi — produk ini <b>tidak bisa diaktifkan</b>. Isi di tab Integrasi.</p>` : '';
       const desc = effDesc(p);
       return `
-      <div class="card plain" style="box-shadow:none">
+      <div class="card plain" id="prod-${p.id}" style="box-shadow:none">
         <div class="flex"><b>${esc(p.name)}</b><span class="badge mono">${esc(p.code||'')}</span><span class="badge blue">${esc(p.app||'')}</span><span class="badge pink">${esc(p.type)}</span><span class="badge cyan">${esc(p.supplier)}</span><span class="badge ${p.enabled?'ok':'warn'}">${p.enabled?'Aktif':'Nonaktif'}</span>
         <button class="btn sm ghost" onclick="toggleProduct(${p.id},${p.enabled?0:1})">${p.enabled?'Nonaktifkan':'Aktifkan'}</button>
         <button class="btn sm ghost" onclick="editProduct(${p.id})">Edit</button>
@@ -721,7 +772,7 @@ function renderProductsList(){
           const warrantyLine = Number(v.warranty_days||0) > 0
             ? `<p class="muted" style="font-size:12px;margin:2px 0 0">🛡️ Garansi: ${Math.floor(Number(v.warranty_days||0))} hari</p>` : '';
           return `
-          <div style="border-top:1px solid var(--border);padding:8px 0">
+          <div id="var-${v.id}" style="border-top:1px solid var(--border);padding:8px 0">
             <div class="flex"><b>${esc(v.name)}</b><span class="badge mono">${esc(v.code||'')}</span><span>${rupiah(v.price)}</span><span class="badge">${esc(v.duration||'-')}</span><span class="badge">${esc(v.kind||'-')}</span><span class="badge">${esc(v.stock_type)}</span><span class="badge ${v.enabled?'ok':'warn'}">${v.enabled?'Aktif':'Nonaktif'}</span>
             ${stockable?`<span class="badge ${((v.stock_available??0)>0)?'ok':'warn'}">Stok: <b data-stockcount="${v.id}">${v.stock_available??0}</b></span>`:''}
             <button class="btn sm ghost" onclick="toggleVariant(${v.id},${v.enabled?0:1})">${v.enabled?'Nonaktifkan':'Aktifkan'}</button>
@@ -766,6 +817,7 @@ function renderProductsList(){
     // tidak semua blok stok digambar di depan.
     renderStockSection(visible, stockNote);
   }catch(e){ handleLoadError(e, 'products'); }
+  finally { _restoreScroll(_sk); }
 }
 // Bagian Stok — TERPISAH dari kartu produk (WA & TG). Satu sumber stok per
 // varian (stock_items), satu tempat mengelola: di sini. Kedua tampilan produk
@@ -839,7 +891,7 @@ function renderStockSection(list, noteHtml){
       </details>
     </div>`; }).join('')).join('');
 }
-function scrollToStock(id){
+async function scrollToStock(id){
   // Ronde 14: pastikan produk varian ini tampil dulu — pagination bisa
   // menyembunyikannya dari daftar & bagian Stok. Kalau produknya sedang
   // tersaring oleh pencarian/filter, beri tahu, jangan klaim supplier.
@@ -853,7 +905,11 @@ function scrollToStock(id){
     if(needPage > (window._prodPage||1)){ window._prodPage = needPage; renderProductsList(); }
   }
   const det = document.querySelector(`details[data-stock="${id}"]`);
-  if(det){ det.open = true; loadVariantStock(id, true); }
+  // Ronde 19: tunggu tabel stok selesai dimuat (termasuk restore scroll
+  // di loadVariantStock) SEBELUM scrollIntoView — kalau tidak ditunggu,
+  // restore yang datang belakangan akan menarik layar kembali dan
+  // membatalkan lompatan ke anchor stok.
+  if(det){ det.open = true; await loadVariantStock(id, true); }
   else {
     // Varian manual tidak punya <details> tabel stok — stoknya input angka
     // yang tampil langsung di bagian Stok. Kalau tidak ada input angka juga,
@@ -968,7 +1024,7 @@ async function saveProductForm(id){
     if(gid) body.smm_group_id = Number(gid);
     if(cid) body.smm_category_id = Number(cid);
   }
-  try{ await api('/products/'+id,{method:'PUT',body:JSON.stringify(body)}); toast('Produk disimpan.'); loadProducts(); }catch(e){ toast(e.message); }
+  try{ await api('/products/'+id,{method:'PUT',body:JSON.stringify(body)}); toast('Produk disimpan.'); _scrollAnchorSel = '#prod-'+id; loadProducts(); }catch(e){ toast(e.message); }
 }
 // Sub-grup/kategori SMM di form Edit Produk (ronde 7c): dua select
 // berjenjang, hanya tampil bila kategori produk = 'smm'. Ganti grup =
@@ -1010,14 +1066,14 @@ async function loadPfSmmCats(selectedId){
     else { const lainnya = cats.find(c=>c.name==='Lainnya'); if(lainnya) sel.value = String(lainnya.id); }
   }catch(e){ sel.innerHTML = ''; toast(e.message); }
 }
-async function toggleProduct(id,enabled){ try{ await api('/products/'+id,{method:'PUT',body:JSON.stringify({enabled:!!enabled})}); loadProducts(); }catch(e){ toast(e.message); } }
-async function deleteProduct(id){ if(!confirm('Hapus produk ini beserta variannya?')) return; try{ await api('/products/'+id,{method:'DELETE'}); loadProducts(); }catch(e){ toast(e.message); } }
+async function toggleProduct(id,enabled){ try{ await api('/products/'+id,{method:'PUT',body:JSON.stringify({enabled:!!enabled})}); _scrollAnchorSel = '#prod-'+id; loadProducts(); }catch(e){ toast(e.message); } }
+async function deleteProduct(id){ if(!confirm('Hapus produk ini beserta variannya?')) return; try{ await api('/products/'+id,{method:'DELETE'}); _scrollAnchorSel = '#prod-'+id; loadProducts(); }catch(e){ toast(e.message); } }
 async function newVariant(pid){
   const name = prompt('Nama varian (contoh: Private 30 Hari):'); if(!name) return;
   const price = Number(prompt('Harga jual (Rp, angka saja):','10000')); if(!price) return;
   const duration = prompt('Durasi (contoh: 30 hari):','30 hari')||'';
   const code = prompt('Kode varian (contoh: CC30HP — kosongkan untuk dibuat otomatis):','')||'';
-  try{ await api('/products/'+pid+'/variants',{method:'POST',body:JSON.stringify({name,code,price,duration,stock_type:'otomatis',delivery_template:'📧 Email: {{email}}\n🔑 Password: {{password}}'})}); loadProducts(); }catch(e){ toast(e.message); }
+  try{ await api('/products/'+pid+'/variants',{method:'POST',body:JSON.stringify({name,code,price,duration,stock_type:'otomatis',delivery_template:'📧 Email: {{email}}\n🔑 Password: {{password}}'})}); _scrollAnchorSel = '#prod-'+pid; loadProducts(); }catch(e){ toast(e.message); }
 }
 // Form Edit Varian (inline di blok varian — ganti prompt berantai).
 // Bisa ubah: nama, harga, durasi, kind, stock_type (otomatis/manual —
@@ -1106,13 +1162,16 @@ async function saveVariantForm(id){
     description_tg: document.getElementById('vfDescTg').value,
     label_tg: document.getElementById('vfLabelTg').value.trim(),
   };
-  try{ await api('/variants/'+id,{method:'PUT',body:JSON.stringify(body)}); toast('Varian disimpan.'); loadProducts(); }catch(e){ toast(e.message); }
+  try{ await api('/variants/'+id,{method:'PUT',body:JSON.stringify(body)}); toast('Varian disimpan.'); _scrollAnchorSel = '#var-'+id; loadProducts(); }catch(e){ toast(e.message); }
 }
-async function toggleVariant(id,enabled){ try{ await api('/variants/'+id,{method:'PUT',body:JSON.stringify({enabled:!!enabled})}); loadProducts(); }catch(e){ toast(e.message); } }
+async function toggleVariant(id,enabled){ try{ await api('/variants/'+id,{method:'PUT',body:JSON.stringify({enabled:!!enabled})}); _scrollAnchorSel = '#var-'+id; loadProducts(); }catch(e){ toast(e.message); } }
 // Database Stok per varian (varian otomatis & manual). Tabel dimuat saat
 // bagian dibuka supaya daftar produk tetap ringan.
 async function loadVariantStock(id, onlyIfNotLoaded){
   const box = document.querySelector(`[data-stockbox="${id}"]`); if(!box) return;
+  // Ronde 19: jaga scroll saat isi tabel stok diganti.
+  const _sk = _takeScrollCapture();
+  try{
   // Varian MANUAL tidak punya tabel email/password — stoknya hanya angka
   // (kolom manual_stock). Jangan fetch /stock untuk varian manual.
   const _v = (window._products||[]).flatMap(p=>p.variants||[]).find(x=>x.id===id);
@@ -1145,6 +1204,7 @@ async function loadVariantStock(id, onlyIfNotLoaded){
       ? poolNote + '<table>' + headRow + rows.map(r=>{ const p=r.payload||{}; const extra = pool ? `<td>${esc(r.variant_name||'-')}</td><td>${esc(r.slot_label||'-')}</td>` : ''; return `<tr><td class="mono">${esc(p.email||'-')}</td><td class="mono">${esc(p.password||'-')}</td><td class="mono">${p.link?`<a href="${esc(p.link)}" target="_blank" rel="noopener">🔗 link</a>`:'-'}</td>${extra}<td><span class="badge ${r.status==='available'?'ok':''}">${esc(r.status)}</span></td><td class="mono">${esc(r.order_code||'-')}</td><td class="muted">${esc((r.created_at||'').slice(0,16))}</td><td>${r.status==='available'?`<button class="btn sm danger" onclick="deleteStock(${r.id},${id})">Hapus</button>`:''}</td></tr>`; }).join('')+'</table>'
       : '<p class="muted">Belum ada stok untuk varian ini.</p>';
   }catch(e){ box.innerHTML = '<p class="muted">Gagal memuat stok: '+esc(e.message)+'</p>'; }
+  } finally { _restoreScroll(_sk); }
 }
 function stockField(id, key){
   const el = document.querySelector(`[data-s${key}="${id}"]`); return el ? el.value.trim() : '';
@@ -1209,8 +1269,11 @@ async function loadOrders(){
     const q = new URLSearchParams({search:document.getElementById('orderSearch').value||'',status:document.getElementById('orderStatus').value||'',limit:50});
     const list = await api('/orders?'+q.toString());
     hideTokenBanner();
+    // Ronde 19: jaga scroll saat tabel pesanan diganti.
+    const _sk = _takeScrollCapture();
+    try{
     document.getElementById('orders').innerHTML = list.length
-      ? '<table><tr><th>Kode</th><th>Produk</th><th>Pembeli</th><th>Total</th><th>Status</th><th>Aksi</th></tr>'+list.map(o=>`<tr>
+      ? '<table><tr><th>Kode</th><th>Produk</th><th>Pembeli</th><th>Total</th><th>Status</th><th>Aksi</th></tr>'+list.map(o=>`<tr id="ord-${o.code}">
         <td class="mono">${esc(o.code)}</td><td>${esc(o.product_name)} — ${esc(o.variant_name)}<br><span class="muted">${esc(o.channel)} · ${esc(o.supplier||'')}</span>${o.supplier_status?`<br><span class="muted">Status supplier: ${esc(o.supplier_status)}</span>`:''}${o.buyer_email?`<br><span class="muted">📧 ${esc(o.buyer_email)}</span>`:''}${o.notes?`<br><span class="muted">📝 ${esc(o.notes)}</span>`:''}</td>
         <td>${esc(o.buyer_name||'')} <span class="muted">${esc(o.buyer_contact||'')}</span></td><td>${rupiah(o.total)}</td>
         <td><span class="badge">${esc(o.status)}</span></td>
@@ -1219,6 +1282,7 @@ async function loadOrders(){
         ${(o.supplier==='lollipop'||o.supplier==='buzzerpanel')&&o.supplier_order_id&&o.status==='delivered'?`<button class="btn sm ghost" onclick="checkDelivery('${esc(o.code)}')">Cek Status</button>`:''}
         </td></tr>`).join('')+'</table>'
       : '<p class="muted">Tidak ada pesanan yang cocok.</p>';
+    } finally { _restoreScroll(_sk); }
     window._orders = list;
   }catch(e){ handleLoadError(e, 'orders'); }
 }
@@ -1237,11 +1301,11 @@ async function orderDetail(code){
       await api('/orders/'+encodeURIComponent(code),{method:'PATCH',body:JSON.stringify({notes:note})});
       toast('Catatan disimpan.');
     }
-    loadOrders();
+    _scrollAnchorSel = '#ord-'+code; loadOrders();
   }catch(e){ toast(e.message); }
 }
 async function checkDelivery(code){
-  try{ const r = await api('/orders/'+encodeURIComponent(code)+'/check-delivery',{method:'POST',body:'{}'}); toast(r.state?('Status '+(r.label||'Lhie')+': '+r.state+(r.orderStatus?(' — order: '+r.orderStatus):'')):(r.message||'Dicek.')); loadOrders(); }catch(e){ toast(e.message); }
+  try{ const r = await api('/orders/'+encodeURIComponent(code)+'/check-delivery',{method:'POST',body:'{}'}); toast(r.state?('Status '+(r.label||'Lhie')+': '+r.state+(r.orderStatus?(' — order: '+r.orderStatus):'')):(r.message||'Dicek.')); _scrollAnchorSel = '#ord-'+code; loadOrders(); }catch(e){ toast(e.message); }
 }
 // Teks kolom Stok di tab Supplier — dibaca dari stock_info (JSON string).
 //   Lhie: {stock: N} -> angka "N" (stok hasil sync terakhir).
@@ -1460,11 +1524,14 @@ async function loadSmmGroups(){
   }catch(e){ handleLoadError(e, 'smmGroups'); }
 }
 function renderSmmGroups(){
+  // Ronde 19: jaga scroll saat daftar grup diganti.
+  const _sk = _takeScrollCapture();
+  try{
   const list = window._smmGroups || [];
   const sel = window._smmSelectedGroup;
   const box = document.getElementById('smmGroups'); if(!box) return;
   if(!list.length){ box.innerHTML = '<p class="muted">Belum ada grup — tekan + Tambah Grup.</p>'; return; }
-  box.innerHTML = list.map(g=>`<div class="card plain" style="box-shadow:none;${sel===g.id?'outline:2px solid #059669;':''}">
+  box.innerHTML = list.map(g=>`<div class="card plain" id="smmg-${g.id}" style="box-shadow:none;${sel===g.id?'outline:2px solid #059669;':''}">
     <div class="flex" style="justify-content:space-between;align-items:flex-start;gap:8px">
       <div style="flex:1;min-width:0">
         <b style="font-size:16px">${esc(g.emoji||'')} ${esc(g.name)}</b>
@@ -1477,6 +1544,7 @@ function renderSmmGroups(){
         <button class="btn sm ghost" onclick="deleteSmmGroup(${g.id})">Hapus</button>
       </div>
     </div></div>`).join('');
+  } finally { _restoreScroll(_sk); }
 }
 function selectSmmGroup(id){
   window._smmSelectedGroup = id;
@@ -1488,6 +1556,13 @@ async function loadSmmCategories(groupId){
   const title = document.getElementById('smmCatTitle');
   if(title) title.textContent = '📁 Kategori — ' + (g ? (g.emoji?g.emoji+' ':'') + g.name : 'grup');
   const btn = document.getElementById('smmNewCatBtn'); if(btn) btn.disabled = false;
+  // Ronde 19: tangkap scroll SEBELUM placeholder 'Memuat…' ditulis — placeholder
+  // menciutkan daftar seketika dan browser akan meng-clamp scrollY sebelum
+  // render selesai, sehingga tangkapan di renderSmmCategories sudah terlambat.
+  // Jangan menimpa tangkapan pending dari handler simpan: tangkapan itu dibuat
+  // SEBELUM form ditutup (posisi kartu masih benar), sementara tangkapan di sini
+  // sudah pasca-tutup form dan bisa merekam posisi yang sudah bergeser.
+  if(!_pendingScroll || (Date.now() - _pendingScroll.at) >= 5000) _pendingScroll = _captureScroll();
   const box = document.getElementById('smmCategories'); if(box) box.innerHTML = '<p class="muted">Memuat…</p>';
   try{
     const cats = await api('/smm-categories?group_id='+encodeURIComponent(groupId));
@@ -1496,10 +1571,13 @@ async function loadSmmCategories(groupId){
   }catch(e){ handleLoadError(e, 'smmCategories'); }
 }
 function renderSmmCategories(groupId, cats){
+  // Ronde 19: jaga scroll saat daftar kategori diganti.
+  const _sk = _takeScrollCapture();
+  try{
   const box = document.getElementById('smmCategories'); if(!box) return;
   if(!groupId){ box.innerHTML = '<p class="muted">Pilih grup di atas untuk melihat kategorinya.</p>'; return; }
   if(!cats.length){ box.innerHTML = '<p class="muted">Belum ada kategori — tekan + Tambah Kategori.</p>'; return; }
-  box.innerHTML = cats.map(c=>`<div class="card plain" style="box-shadow:none">
+  box.innerHTML = cats.map(c=>`<div class="card plain" id="smmc-${c.id}" style="box-shadow:none">
     <div class="flex" style="justify-content:space-between;align-items:flex-start;gap:8px">
       <div style="flex:1;min-width:0">
         <b style="font-size:15px">${esc(c.name)}</b>
@@ -1511,6 +1589,7 @@ function renderSmmCategories(groupId, cats){
         <button class="btn sm ghost" onclick="deleteSmmCategory(${c.id})" ${c.name==='Lainnya'?'title="Kategori default — hanya bisa dihapus bila kosong"':''}>Hapus</button>
       </div>
     </div></div>`).join('');
+  } finally { _restoreScroll(_sk); }
 }
 function newSmmGroup(){
   const box = document.getElementById('smmGroupForm'); if(!box) return;
@@ -1557,7 +1636,7 @@ async function saveSmmGroup(id){
   try{
     if(id) await api('/smm-groups/'+id,{method:'PUT',body:JSON.stringify(body)});
     else await api('/smm-groups',{method:'POST',body:JSON.stringify(body)});
-    cancelSmmGroupForm(); toast(id?'Grup disimpan.':'Grup baru dibuat.'); loadSmmGroups();
+    if(id) _scrollAnchorSel = '#smmg-'+id; _pendingScroll = _captureScroll(); cancelSmmGroupForm(); toast(id?'Grup disimpan.':'Grup baru dibuat.'); loadSmmGroups();
   }catch(e){ toast(e.message); }
 }
 async function deleteSmmGroup(id){
@@ -1566,7 +1645,7 @@ async function deleteSmmGroup(id){
   try{
     await api('/smm-groups/'+id,{method:'DELETE'});
     if(window._smmSelectedGroup===id) window._smmSelectedGroup = null;
-    toast('Grup dihapus.'); loadSmmGroups();
+    toast('Grup dihapus.'); _scrollAnchorSel = '#smmg-'+id; loadSmmGroups();
   }catch(e){ toast(e.message); }
 }
 // ---------- Link redirect (ronde 12, tab 🔗 Link) ----------
@@ -1582,13 +1661,16 @@ async function loadLinks(){
   }catch(e){ handleLoadError(e, 'links'); }
 }
 function renderLinks(){
+  // Ronde 19: jaga scroll saat daftar link diganti.
+  const _sk = _takeScrollCapture();
+  try{
   const list = window._links || [];
   const box = document.getElementById('links'); if(!box) return;
   if(!list.length){ box.innerHTML = '<p class="muted">Belum ada link — tekan + Tambah Link.</p>'; return; }
   box.innerHTML = list.map(r=>{
     const ic = LINK_ICONS[r.icon] || LINK_ICONS.link;
     const short = linkShortUrl(r.slug);
-    return `<div class="card plain" style="box-shadow:none">
+    return `<div class="card plain" id="link-${r.id}" style="box-shadow:none">
     <div class="flex" style="justify-content:space-between;align-items:flex-start;gap:8px">
       <div style="flex:1;min-width:0">
         <b style="font-size:16px">${ic[0]} ${esc(r.label||r.slug)}</b> ${Number(r.enabled)?'<span class="muted">· aktif</span>':'<span class="muted">· nonaktif</span>'}
@@ -1604,6 +1686,7 @@ function renderLinks(){
       </div>
     </div></div>`;
   }).join('');
+  } finally { _restoreScroll(_sk); }
 }
 async function copyShortLink(slug){
   const url = linkShortUrl(slug);
@@ -1666,14 +1749,14 @@ async function saveLink(id){
   try{
     if(id) await api('/redirects/'+id,{method:'PUT',body:JSON.stringify(body)});
     else await api('/redirects',{method:'POST',body:JSON.stringify(body)});
-    cancelLinkForm(); toast(id?'Link disimpan.':'Link baru dibuat.'); loadLinks();
+    if(id) _scrollAnchorSel = '#link-'+id; _pendingScroll = _captureScroll(); cancelLinkForm(); toast(id?'Link disimpan.':'Link baru dibuat.'); loadLinks();
   }catch(e){ toast(e.message); }
 }
 async function toggleLink(id){
   const r = (window._links||[]).find(x=>x.id===id); if(!r) return;
   try{
     await api('/redirects/'+id,{method:'PUT',body:JSON.stringify({enabled: Number(r.enabled)?0:1})});
-    toast(Number(r.enabled)?'Link dinonaktifkan.':'Link diaktifkan.'); loadLinks();
+    toast(Number(r.enabled)?'Link dinonaktifkan.':'Link diaktifkan.'); _scrollAnchorSel = '#link-'+id; loadLinks();
   }catch(e){ toast(e.message); }
 }
 async function deleteLink(id){
@@ -1681,7 +1764,7 @@ async function deleteLink(id){
   if(!confirm('Hapus link "'+(r?r.label||r.slug:id)+'"? Link pendeknya langsung tidak bisa dibuka.')) return;
   try{
     await api('/redirects/'+id,{method:'DELETE'});
-    toast('Link dihapus.'); loadLinks();
+    toast('Link dihapus.'); _scrollAnchorSel = '#link-'+id; loadLinks();
   }catch(e){ toast(e.message); }
 }
 function newSmmCategory(){
@@ -1735,7 +1818,7 @@ async function saveSmmCategory(id){
   try{
     if(id) await api('/smm-categories/'+id,{method:'PUT',body:JSON.stringify(body)});
     else await api('/smm-categories',{method:'POST',body:JSON.stringify(body)});
-    cancelSmmCatForm(); toast(id?'Kategori disimpan.':'Kategori baru dibuat.'); loadSmmCategories(window._smmSelectedGroup);
+    if(id) _scrollAnchorSel = '#smmc-'+id; _pendingScroll = _captureScroll(); cancelSmmCatForm(); toast(id?'Kategori disimpan.':'Kategori baru dibuat.'); loadSmmCategories(window._smmSelectedGroup);
   }catch(e){ toast(e.message); }
 }
 async function deleteSmmCategory(id){
@@ -1745,7 +1828,7 @@ async function deleteSmmCategory(id){
   const used = c ? Number(c.product_count||0) : 0;
   if(c && c.name==='Lainnya' && used>0) return toast('Kategori "Lainnya" masih dipakai oleh '+used+' layanan — pindahkan dulu layanannya ke kategori lain sebelum menghapus kategori ini. ("Lainnya" adalah kategori default untuk layanan tanpa kategori.)');
   if(!confirm('Hapus kategori "'+(c?c.name:id)+'"? (Kategori yang masih dipakai layanan tidak bisa dihapus.)')) return;
-  try{ await api('/smm-categories/'+id,{method:'DELETE'}); toast('Kategori dihapus.'); loadSmmCategories(window._smmSelectedGroup); }catch(e){ toast(e.message); }
+  try{ await api('/smm-categories/'+id,{method:'DELETE'}); toast('Kategori dihapus.'); _scrollAnchorSel = '#smmc-'+id; loadSmmCategories(window._smmSelectedGroup); }catch(e){ toast(e.message); }
 }
 // Tombol
 function channelBadges(platform){
@@ -1758,6 +1841,9 @@ async function loadButtons(){
     const list = await api('/buttons');
     hideTokenBanner();
     window._buttons = list;
+    // Ronde 19: jaga scroll saat tabel tombol diganti.
+    const _sk = _takeScrollCapture();
+    try{
     const filter = (document.getElementById('btnFilter')||{}).value || 'all';
     const showAtFilter = (document.getElementById('btnShowAt')||{}).value || 'all';
     let shown = filter==='all' ? list : list.filter(b=>b.platform==='both'||b.platform===filter);
@@ -1772,12 +1858,13 @@ async function loadButtons(){
     if(waLinks>3) warn += '<div class="note">⚠️ Tombol link aktif untuk WhatsApp ada '+waLinks+' — maks 3 per pesan link. Sembunyikan sebagiannya.</div>';
     document.getElementById('buttons').innerHTML = warn +
       '<table><tr><th>Label</th><th>Aksi</th><th>Isi (reply_text)</th><th>Target / Link</th><th>Tampil di</th><th>Channel</th><th>Urutan</th><th>Status</th><th>Aksi</th></tr>'+
-      shown.map(b=>`<tr><td>${esc(b.label)} ${b.is_default?'<span class="badge">default</span>':''}</td><td class="mono">${esc(b.action)}</td><td>${b.action==='text'?esc((b.reply_text||'').slice(0,60)||'(belum diisi)'):'—'}</td><td class="mono">${b.action==='url'?(esc(b.target||'(belum diisi — tombol disembunyikan)')):'—'}</td><td><span class="badge">${esc(SHOW_AT_LABELS[b.show_at||'menu']||b.show_at||'menu')}</span></td><td>${channelBadges(b.platform)}</td><td>${b.sort_order}</td><td>${b.enabled?'Aktif':'Nonaktif'}</td>
+      shown.map(b=>`<tr id="btn-${b.id}"><td>${esc(b.label)} ${b.is_default?'<span class="badge">default</span>':''}</td><td class="mono">${esc(b.action)}</td><td>${b.action==='text'?esc((b.reply_text||'').slice(0,60)||'(belum diisi)'):'—'}</td><td class="mono">${b.action==='url'?(esc(b.target||'(belum diisi — tombol disembunyikan)')):'—'}</td><td><span class="badge">${esc(SHOW_AT_LABELS[b.show_at||'menu']||b.show_at||'menu')}</span></td><td>${channelBadges(b.platform)}</td><td>${b.sort_order}</td><td>${b.enabled?'Aktif':'Nonaktif'}</td>
       <td><button class="btn sm ghost" onclick="editButton(${b.id})">Edit</button>
       <button class="btn sm ghost" onclick="toggleButton(${b.id},${b.enabled?0:1})">${b.enabled?'Sembunyikan':'Tampilkan'}</button>
       ${b.is_default?'':'<button class="btn sm danger" onclick="deleteButton('+b.id+')">Hapus</button>'}</td></tr>`).join('')+'</table>'
       + '<p class="muted">Tombol default tidak bisa dihapus — labelnya tetap bisa diubah lewat Edit, dan tombol bisa disembunyikan.</p>'
       + (shown.length!==list.length?'<p class="muted">Menampilkan '+shown.length+' dari '+list.length+' tombol (filter: '+esc(filter)+' / '+esc(showAtFilter)+').</p>':'');
+    } finally { _restoreScroll(_sk); }
   }catch(e){ handleLoadError(e, 'buttons'); }
 }
 // Teks & Menu per channel
@@ -1786,6 +1873,9 @@ async function loadChannelTexts(){
     const list = await api('/channel-texts');
     hideTokenBanner();
     window._channelTexts = list;
+    // Ronde 19: jaga scroll saat kartu teks diganti.
+    const _sk = _takeScrollCapture();
+    try{
     document.getElementById('channelTexts').innerHTML = list.map(item=>`
       <div class="card plain" style="box-shadow:none" data-ct-key="${esc(item.key)}">
         <div class="flex"><b>${esc(item.label)}</b><span class="badge mono">${esc(item.key)}</span><span class="badge ${item.synced?'ok':'warn'}">${item.synced?'Sinkron WA ↔ TG':'Beda per channel'}</span></div>
@@ -1804,6 +1894,7 @@ async function loadChannelTexts(){
         <div class="flex" style="margin-top:8px"><button class="btn sm" onclick="saveChannelText('${esc(item.key)}')">💾 Simpan</button>
         <span class="muted">Sumber saat ini — WA: ${item.whatsapp.source==='db'?'diubah di panel':item.whatsapp.source==='db-sync'?'diubah di panel (sinkron)':'bawaan'} · TG: ${item.telegram.source==='db'?'diubah di panel':item.telegram.source==='db-sync'?'diubah di panel (sinkron)':'bawaan'}</span></div>
       </div>`).join('');
+    } finally { _restoreScroll(_sk); }
   }catch(e){ handleLoadError(e, 'channelTexts'); }
 }
 function toggleChannelSync(key){
@@ -1830,7 +1921,7 @@ async function saveChannelText(key){
   } else {
     body = { synced: false, whatsapp: card.querySelector(`[data-ct-text-wa="${key}"]`).value, telegram: card.querySelector(`[data-ct-text-tg="${key}"]`).value };
   }
-  try{ await api('/channel-texts/'+encodeURIComponent(key),{method:'PUT',body:JSON.stringify(body)}); toast('Teks disimpan — langsung dipakai bot.'); loadChannelTexts(); }catch(e){ toast(e.message); }
+  try{ await api('/channel-texts/'+encodeURIComponent(key),{method:'PUT',body:JSON.stringify(body)}); toast('Teks disimpan — langsung dipakai bot.'); _scrollAnchorSel = '[data-ct-key="'+key+'"]'; loadChannelTexts(); }catch(e){ toast(e.message); }
 }
 async function saveProductTemplate(id){
   const ta = document.querySelector(`[data-ptpl="${id}"]`);
@@ -1895,13 +1986,13 @@ async function saveButtonForm(id){
       await api('/buttons',{method:'POST',body:JSON.stringify({label,action,reply_text,target,platform,show_at,sort_order})});
       toast('Tombol ditambah — langsung muncul di menu bot.');
     }
-    cancelButtonForm(); loadButtons();
+    if(id) _scrollAnchorSel = '#btn-'+id; _pendingScroll = _captureScroll(); cancelButtonForm(); loadButtons();
   }catch(e){ toast(e.message); }
 }
 async function newButton(){ showButtonForm(null); }
 async function editButton(id){ showButtonForm(id); }
-async function toggleButton(id,enabled){ try{ await api('/buttons/'+id,{method:'PUT',body:JSON.stringify({enabled:!!enabled})}); loadButtons(); }catch(e){ toast(e.message); } }
-async function deleteButton(id){ if(!confirm('Hapus tombol ini?')) return; try{ await api('/buttons/'+id,{method:'DELETE'}); loadButtons(); }catch(e){ toast(e.message); } }
+async function toggleButton(id,enabled){ try{ await api('/buttons/'+id,{method:'PUT',body:JSON.stringify({enabled:!!enabled})}); _scrollAnchorSel = '#btn-'+id; loadButtons(); }catch(e){ toast(e.message); } }
+async function deleteButton(id){ if(!confirm('Hapus tombol ini?')) return; try{ await api('/buttons/'+id,{method:'DELETE'}); _scrollAnchorSel = '#btn-'+id; loadButtons(); }catch(e){ toast(e.message); } }
 // Broadcast
 async function sendBroadcast(){
   const channel = document.getElementById('bcChannel').value;
@@ -1951,12 +2042,15 @@ const INT_KEYS = [
   {key:'public_url',label:'Public URL server bot (untuk webhook)',secret:false},
 ];
 function renderIntegrations(list){
+  // Ronde 19: jaga scroll saat daftar integrasi diganti.
+  const _sk = _takeScrollCapture();
+  try{
   const byKey = {};
   (list||[]).forEach(x=>{ byKey[x.key]=x; });
   document.getElementById('integrations').innerHTML = INT_KEYS.map(x=>{
     const filled = byKey[x.key] ? !!byKey[x.key].filled : false;
     return `
-      <div style="border-top:1px solid var(--border);padding:10px 0">
+      <div id="int-${esc(x.key)}" style="border-top:1px solid var(--border);padding:10px 0">
         <label>${esc(x.label)} ${filled?'<span class="badge ok">Terisi</span>':'<span class="badge warn">Belum diisi</span>'}</label>
         <div class="flex">
           <input data-int-key="${esc(x.key)}" type="${x.secret?'password':'text'}" placeholder="${filled?'******** (ketik ulang untuk ganti)':'— kosong —'}" style="flex:1">
@@ -1965,6 +2059,7 @@ function renderIntegrations(list){
         <span class="muted" id="test-${esc(x.key)}" style="font-size:12px"></span>
       </div>`;
   }).join('');
+  } finally { _restoreScroll(_sk); }
 }
 async function loadIntegrations(){
   renderIntegrations([]); // kolom langsung tampil — tidak pernah kosong
