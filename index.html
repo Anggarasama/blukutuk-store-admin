@@ -420,7 +420,7 @@
   <section id="tab-sosmed">
     <div class="card">
       <h2><span class="dot" style="background:linear-gradient(135deg,#059669,#10b981)"></span>🌐 Sosmed — Sub-grup &amp; Kategori</h2>
-      <p class="muted">Hierarki katalog <b>Kebutuhan Sosmed</b>: sub-grup (mis. 🌐 Biasa / 🇮🇩 Indonesia) → kategori (mis. "Instagram Followers") → layanan. Penugasan <b>manual</b> — tidak ada yang otomatis dari nama layanan. Klik satu grup untuk melihat &amp; mengatur kategorinya di bawah. Kategori <b>"Lainnya"</b> di tiap grup adalah ember default (layanan tanpa kategori) dan <b>tidak bisa dihapus</b>.</p>
+      <p class="muted">Hierarki katalog <b>Kebutuhan Sosmed</b>: sub-grup (mis. 🌐 Biasa / 🇮🇩 Indonesia) → kategori (mis. "Instagram Followers") → layanan. Penugasan <b>manual</b> — tidak ada yang otomatis dari nama layanan. Klik satu grup untuk melihat &amp; mengatur kategorinya di bawah. Kategori <b>"Lainnya"</b> di tiap grup adalah ember default (layanan tanpa kategori). <b>"Lainnya" yang kosong bisa dihapus</b> — dibuat lagi otomatis bila ada layanan tanpa kategori.</p>
       <div class="flex"><button class="btn" onclick="newSmmGroup()">+ Tambah Grup</button><button class="btn ghost" onclick="loadSmmGroups()">↻ Muat ulang</button></div>
       <div id="smmGroupForm"></div>
       <div id="smmGroups"><p class="muted">Memuat…</p></div>
@@ -1501,7 +1501,7 @@ function renderSmmCategories(groupId, cats){
       </div>
       <div class="flex" style="flex-wrap:nowrap">
         <button class="btn sm ghost" onclick="editSmmCategory(${c.id})">Edit</button>
-        <button class="btn sm ghost" onclick="deleteSmmCategory(${c.id})" ${c.name==='Lainnya'?'disabled title="Kategori Lainnya tidak bisa dihapus"':''}>Hapus</button>
+        <button class="btn sm ghost" onclick="deleteSmmCategory(${c.id})" ${c.name==='Lainnya'?'title="Kategori default — hanya bisa dihapus bila kosong"':''}>Hapus</button>
       </div>
     </div></div>`).join('');
 }
@@ -1733,7 +1733,10 @@ async function saveSmmCategory(id){
 }
 async function deleteSmmCategory(id){
   const c = (window._smmCategories||[]).find(x=>x.id===id);
-  if(c && c.name==='Lainnya') return toast('Kategori "Lainnya" tidak boleh dihapus — ini kategori default.');
+  // Ronde 18: "Lainnya" hanya diblokir bila masih dipakai (hitungannya
+  // dari daftar kategori — server memeriksa ulang sebelum menghapus).
+  const used = c ? Number(c.product_count||0) : 0;
+  if(c && c.name==='Lainnya' && used>0) return toast('Kategori "Lainnya" masih dipakai oleh '+used+' layanan — pindahkan dulu layanannya ke kategori lain sebelum menghapus kategori ini. ("Lainnya" adalah kategori default untuk layanan tanpa kategori.)');
   if(!confirm('Hapus kategori "'+(c?c.name:id)+'"? (Kategori yang masih dipakai layanan tidak bisa dihapus.)')) return;
   try{ await api('/smm-categories/'+id,{method:'DELETE'}); toast('Kategori dihapus.'); loadSmmCategories(window._smmSelectedGroup); }catch(e){ toast(e.message); }
 }
