@@ -18,7 +18,7 @@
     --shadow:0 8px 28px rgba(0,0,0,.45); --shadow-lg:0 14px 40px rgba(0,0,0,.55);
   }
   *{box-sizing:border-box}
-  html{-webkit-text-size-adjust:100%}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
   body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.6;font-size:16px;transition:background .25s,color .25s}
   :focus-visible{outline:3px solid rgba(79,70,229,.55);outline-offset:2px;border-radius:8px}
 
@@ -143,6 +143,11 @@
   details textarea{margin-top:6px}
   pre.mono{font-size:13px}
 
+  /* ---------- Ronde 14: toolbar cari Produk (sticky) + halus ---------- */
+  .prod-toolbar{position:sticky;top:65px;z-index:15;background:var(--surface);padding:10px 0 8px;border-bottom:1px solid var(--border)}
+  #products{animation:prodListIn .2s ease}
+  @keyframes prodListIn{from{opacity:0}to{opacity:1}}
+  #stockSection [id^="stok-"]{scroll-margin-top:130px}
   /* ---------- Stok manual: angka saja ---------- */
   .manual-stock{margin-top:10px;padding:14px;border:1.5px dashed var(--border);border-radius:14px;background:var(--surface-2)}
   .manual-stock>label{margin:0 0 6px;font-size:15px;color:var(--text)}
@@ -156,7 +161,7 @@
     .card{padding:16px 14px}
     .stat b{font-size:24px}
   }
-  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
@@ -242,6 +247,13 @@
         <span class="muted" style="align-self:center">Tampilan:</span>
         <button class="btn sm" id="chWaBtn" onclick="setProdChannel('whatsapp')">📱 WhatsApp</button>
         <button class="btn sm ghost" id="chTgBtn" onclick="setProdChannel('telegram')">✈️ Telegram</button>
+      </div>
+      <div class="prod-toolbar">
+        <div class="flex" style="flex-wrap:nowrap">
+          <input id="prodSearch" type="search" placeholder="🔍 Cari produk, aplikasi, kode, varian…" oninput="prodSearchChanged()" enterkeyhint="search" aria-label="Cari produk" style="flex:1;min-width:0">
+          <button class="btn sm ghost" id="prodSearchClear" onclick="prodClearSearch()" title="Bersihkan pencarian" style="display:none">✕ Hapus</button>
+        </div>
+        <div id="prodChips" class="flex" style="flex-wrap:wrap;margin-top:8px"></div>
       </div>
       <div id="products"><p class="muted">Memuat…</p></div>
     </div>
@@ -583,6 +595,48 @@ function authErrorHtmlOr(e){ return e.message==='UNAUTHORIZED' ? authErrorHtml()
 // "📦 Stok" di bawah daftar (satu sumber per varian, dipakai WA & TG);
 // kartu hanya menampilkan hitungan "Tersedia" yang sama (data-stockcount).
 function setProdChannel(ch){ window._prodChannel = (ch === 'telegram') ? 'telegram' : 'whatsapp'; loadProducts(); }
+// Ronde 14: cari + pagination tab Produk — daftar penuh tetap di
+// window._products; yang dirender hanya halaman yang tampil. Pencarian
+// (teks) + chip supplier saling menyaring; ganti keduanya mereset halaman.
+const PROD_PAGE_SIZE = 10;
+function prodNorm(s){ return String(s??'').toLowerCase().replace(/\s+/g,' ').trim(); }
+function prodMatchesQuery(p, q){
+  const nq = prodNorm(q);
+  if(!nq) return true;
+  const hay = [p.name, p.app, p.code, p.supplier,
+    (p.variants||[]).map(v=>v.name).join(' '),
+    (p.variants||[]).map(v=>v.code).join(' ')];
+  return hay.some(h=>prodNorm(h).includes(nq));
+}
+function prodSearchQuery(){
+  const el = document.getElementById('prodSearch');
+  return el ? String(el.value||'') : '';
+}
+function getShownProducts(){
+  const list = window._products || [];
+  const filter = window._supplierFilter || 'all';
+  const q = prodSearchQuery();
+  return list.filter(p=>(filter==='all' || (p.supplier||'manual')===filter) && prodMatchesQuery(p, q));
+}
+function prodSearchChanged(){
+  window._prodPage = 1;
+  const clearBtn = document.getElementById('prodSearchClear');
+  if(clearBtn) clearBtn.style.display = prodSearchQuery().trim() ? '' : 'none';
+  clearTimeout(window._prodSearchTimer);
+  window._prodSearchTimer = setTimeout(()=>{ renderProductsList(); }, 150);
+}
+function prodClearSearch(){
+  const el = document.getElementById('prodSearch');
+  if(el){ el.value=''; el.focus(); }
+  window._prodPage = 1;
+  const clearBtn = document.getElementById('prodSearchClear');
+  if(clearBtn) clearBtn.style.display = 'none';
+  renderProductsList();
+}
+function showMoreProducts(){
+  window._prodPage = (window._prodPage||1) + 1;
+  renderProductsList();
+}
 async function loadProducts(){
   try{
     const list = await api('/products');
@@ -595,16 +649,31 @@ async function loadProducts(){
     }catch(e){ /* abaikan — panel lama / endpoint belum ada */ }
     window._supplierKeys = keyStatus;
     window._products = list;
-    const channel = window._prodChannel || 'whatsapp';
-    const wab = document.getElementById('chWaBtn'), tgb = document.getElementById('chTgBtn');
-    if (wab) wab.classList.toggle('ghost', channel !== 'whatsapp');
-    if (tgb) tgb.classList.toggle('ghost', channel !== 'telegram');
-    const filter = window._supplierFilter || 'all';
-    const shown = filter==='all' ? list : list.filter(p=>p.supplier===filter);
+    renderProductsList();
+  }catch(e){ handleLoadError(e, 'products'); }
+}
+function renderProductsList(){
+  try{
+  const list = window._products || [];
+  const keyStatus = window._supplierKeys || {};
+  const channel = window._prodChannel || 'whatsapp';
+  const wab = document.getElementById('chWaBtn'), tgb = document.getElementById('chTgBtn');
+  if (wab) wab.classList.toggle('ghost', channel !== 'whatsapp');
+  if (tgb) tgb.classList.toggle('ghost', channel !== 'telegram');
+  const filter = window._supplierFilter || 'all';
+  const shown = getShownProducts();
+  const page = Math.max(1, window._prodPage||1);
+  const maxPage = Math.max(1, Math.ceil(shown.length / PROD_PAGE_SIZE));
+  window._prodPage = Math.min(page, maxPage);
+  const visible = shown.slice(0, window._prodPage * PROD_PAGE_SIZE);
     const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Server Game' };
     const SUPPLIER_ORDER = ['manual','fireflazz','buymail','lhie','lollipop','buzzerpanel','pterodactyl'];
     const groups = {};
-    for(const p of shown){ const g = p.supplier||'manual'; (groups[g]=groups[g]||[]).push(p); }
+    for(const p of visible){ const g = p.supplier||'manual'; (groups[g]=groups[g]||[]).push(p); }
+    // Hitungan per grup di judul memakai daftar tersaring (bukan halaman),
+    // supaya "Lhie — 6 produk" tetap benar walau baru 3 yang tampil.
+    const groupCounts = {};
+    for(const p of shown){ const g = p.supplier||'manual'; groupCounts[g]=(groupCounts[g]||0)+1; }
     const groupKeys = Object.keys(groups).sort((a,b)=>{
       const ia = SUPPLIER_ORDER.indexOf(a), ib = SUPPLIER_ORDER.indexOf(b);
       return (ia===-1?99:ia)-(ib===-1?99:ib) || a.localeCompare(b);
@@ -666,15 +735,32 @@ async function loadProducts(){
         <button class="btn sm" onclick="newVariant(${p.id})">+ Tambah Varian</button>
       </div>`;
     };
-    document.getElementById('products').innerHTML = `<div class="flex" style="flex-wrap:wrap;margin-bottom:10px">${chips}</div>` + (groupKeys.length ? groupKeys.map(g=>{
+    // Ronde 14: chip pindah ke toolbar sticky (di luar #products, supaya
+    // input cari tidak ikut terhapus saat daftar dirender ulang).
+    const chipsBox = document.getElementById('prodChips');
+    if(chipsBox) chipsBox.innerHTML = chips;
+    const q = prodSearchQuery().trim();
+    const countLine = `<p class="muted">Menampilkan ${visible.length} dari ${shown.length} produk${shown.length!==list.length?` (total ${list.length})`:''}.</p>`;
+    const emptyHtml = !shown.length
+      ? (q ? `<p class="muted">🔍 Tidak ada produk yang cocok dengan &ldquo;${esc(q)}&rdquo; — ubah pencarian atau filter.</p>` : '<p class="muted">Belum ada produk.</p>')
+      : '';
+    const moreBtn = shown.length > visible.length
+      ? `<div class="flex" style="margin-top:10px"><button class="btn" onclick="showMoreProducts()">Tampilkan lebih banyak (sisa ${shown.length - visible.length})</button></div>`
+      : '';
+    const stockNote = shown.length > visible.length
+      ? `<p class="muted">📦 Bagian Stok di bawah menampilkan stok untuk ${visible.length} produk yang tampil di atas — tampilkan lebih banyak atau persempit pencarian untuk melihat sisanya.</p>`
+      : '';
+    document.getElementById('products').innerHTML = (chipsBox ? '' : `<div class="flex" style="flex-wrap:wrap;margin-bottom:10px">${chips}</div>`) + countLine + (groupKeys.length ? groupKeys.map(g=>{
       const ks = keyStatus[g];
       const keyWarn = (g!=='manual' && ks && !ks.filled) ? ` <span class="badge warn">🔑 Key belum diisi — produk di grup ini tidak bisa diaktifkan (isi di tab Integrasi: ${esc((ks.missing||[]).join(', '))})</span>` : '';
-      return `<h3 style="margin:14px 0 6px">${esc(SUPPLIER_LABELS[g]||g)} — ${groups[g].length} produk${keyWarn}</h3>` + groups[g].map(cardHtml).join('');
-    }).join('') : '<p class="muted">Belum ada produk.</p>');
+      return `<h3 style="margin:14px 0 6px">${esc(SUPPLIER_LABELS[g]||g)} — ${groupCounts[g]} produk${keyWarn}</h3>` + groups[g].map(cardHtml).join('');
+    }).join('') : emptyHtml) + moreBtn;
     // Ronde 9: bagian Stok mengikuti filter supplier yang sama dengan
     // kartu produk (dulu selalu list penuh — filter aktif + 0 produk
     // tetap menampilkan semua stok di bawah, membingungkan).
-    renderStockSection(shown);
+    // Ronde 14: Stok mengikuti daftar yang TAMPIL (pagination) supaya
+    // tidak semua blok stok digambar di depan.
+    renderStockSection(visible, stockNote);
   }catch(e){ handleLoadError(e, 'products'); }
 }
 // Bagian Stok — TERPISAH dari kartu produk (WA & TG). Satu sumber stok per
@@ -682,19 +768,20 @@ async function loadProducts(){
 // hanya menampilkan hitungan "Tersedia" yang sama; isi stok di sini langsung
 // tersinkron ke hitungan di kartu (semua elemen data-stockcount diupdate saat
 // tabel stok dimuat — tanpa render ulang, supaya fokus input cepat tidak hilang).
-function renderStockSection(list){
+function renderStockSection(list, noteHtml){
   const box = document.getElementById('stockSection'); if(!box) return;
+  const note = noteHtml || '';
   const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Server Game' };
   const SUPPLIER_ORDER = ['manual','fireflazz','buymail','lhie','lollipop','buzzerpanel','pterodactyl'];
   const stockable = (list||[]).flatMap(p=>(p.variants||[]).filter(v=>v.stock_type==='otomatis'||v.stock_type==='manual').map(v=>({p, v})));
-  if(!stockable.length){ box.innerHTML = '<p class="muted">Belum ada varian yang pakai stok (otomatis/manual). Varian supplier diproses supplier, tidak pakai stok panel.</p>'; return; }
+  if(!stockable.length){ box.innerHTML = note + '<p class="muted">Belum ada varian yang pakai stok (otomatis/manual). Varian supplier diproses supplier, tidak pakai stok panel.</p>'; return; }
   const byProd = {};
   for(const {p, v} of stockable){ (byProd[p.id]=byProd[p.id]||{p, vs:[]}).vs.push(v); }
   const prods = Object.values(byProd).sort((a,b)=>{
     const ia = SUPPLIER_ORDER.indexOf(a.p.supplier||'manual'), ib = SUPPLIER_ORDER.indexOf(b.p.supplier||'manual');
     return (ia===-1?99:ia)-(ib===-1?99:ib) || a.p.name.localeCompare(b.p.name);
   });
-  box.innerHTML = prods.map(({p, vs})=>`
+  box.innerHTML = note + prods.map(({p, vs})=>`
     <h3 style="margin:14px 0 6px">${esc(p.name)} <span class="badge cyan">${esc(p.supplier)}</span></h3>` +
     vs.map((v, vi)=>{
       // Ronde 8: header kolam gabungan — sekali per kolam, sebelum
@@ -749,6 +836,18 @@ function renderStockSection(list){
     </div>`; }).join('')).join('');
 }
 function scrollToStock(id){
+  // Ronde 14: pastikan produk varian ini tampil dulu — pagination bisa
+  // menyembunyikannya dari daftar & bagian Stok. Kalau produknya sedang
+  // tersaring oleh pencarian/filter, beri tahu, jangan klaim supplier.
+  const all = window._products || [];
+  const prod = all.find(p=>(p.variants||[]).some(v=>v.id===id));
+  if(prod){
+    const shown = getShownProducts();
+    const idx = shown.findIndex(p=>p.id===prod.id);
+    if(idx===-1){ toast('Produk ini tidak tampil karena pencarian/filter — bersihkan pencarian dulu.'); return; }
+    const needPage = Math.floor(idx / PROD_PAGE_SIZE) + 1;
+    if(needPage > (window._prodPage||1)){ window._prodPage = needPage; renderProductsList(); }
+  }
   const det = document.querySelector(`details[data-stock="${id}"]`);
   if(det){ det.open = true; loadVariantStock(id, true); }
   else {
@@ -768,7 +867,7 @@ function stockQuickNext(id){
   const pw = document.querySelector(`[data-sp="${id}"]`);
   if(pw) pw.focus();
 }
-function setSupplierFilter(s2){ window._supplierFilter = s2; loadProducts(); }
+function setSupplierFilter(s2){ window._supplierFilter = s2; window._prodPage = 1; if(window._products) renderProductsList(); else loadProducts(); }
 async function newProduct(){
   const name = prompt('Nama produk / aplikasi (contoh: CapCut):'); if(!name) return;
   const app = prompt('Nama aplikasi (untuk grup katalog, contoh: CapCut):', name); if(app===null) return;
