@@ -645,6 +645,9 @@ async function loadProducts(){
           const effSpid = (v.supplier_product_id||'').trim() || (p.supplier_product_id||'').trim();
           const spidLine = (p.supplier && p.supplier!=='manual' && effSpid)
             ? `<p class="muted" style="font-size:12px;margin:2px 0 0">🔗 Supplier ID: <span class="mono">${esc(effSpid)}</span>${(v.supplier_product_id||'').trim()?' (varian)':' (produk)'}</p>` : '';
+          // Ronde 13: penanda varian yang meminta email pembeli.
+          const emailLine = v.require_email
+            ? `<p class="muted" style="font-size:12px;margin:2px 0 0">📧 Minta email pembeli (Kirim Email)</p>` : '';
           return `
           <div style="border-top:1px solid var(--border);padding:8px 0">
             <div class="flex"><b>${esc(v.name)}</b><span class="badge mono">${esc(v.code||'')}</span><span>${rupiah(v.price)}</span><span class="badge">${esc(v.duration||'-')}</span><span class="badge">${esc(v.kind||'-')}</span><span class="badge">${esc(v.stock_type)}</span><span class="badge ${v.enabled?'ok':'warn'}">${v.enabled?'Aktif':'Nonaktif'}</span>
@@ -654,6 +657,7 @@ async function loadProducts(){
             ${stockable?`<button class="btn sm ghost" onclick="scrollToStock(${v.id})">📦 Stok</button>`:''}</div>
             <p class="muted" style="font-size:12px;margin:4px 0 0">${chLine}</p>
             ${spidLine}
+            ${emailLine}
             <div data-vform="${v.id}"></div>
             ${v.delivery_template?`<details><summary style="font-size:12px;color:var(--muted)">Template pengiriman</summary><pre class="mono" style="white-space:pre-wrap">${esc(v.delivery_template)}</pre></details>`:''}
             ${stockable?'':`<p class="muted" style="font-size:12px">🔧 ${esc(v.stock_type)} — diproses supplier, tidak pakai stok.</p>`}
@@ -815,7 +819,7 @@ function editProduct(id){
             <option value="topup" ${p.category==='topup'?'selected':''}>topup (Top up Game)</option>
           </select></div>
         <div><label>&nbsp;</label>
-          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfNoteReq" ${p.note_required?'checked':''}> Catatan wajib (mis. produk invite — pembeli wajib isi email)</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfNoteReq" ${p.note_required?'checked':''}> Catatan wajib (pembeli wajib isi catatan)</label>
           <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfEnabled" ${p.enabled?'checked':''}> Aktif (tampil di katalog bot)</label>
           <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfSharedStock" ${p.shared_stock?'checked':''}> 🔗 Gabung stok Sharing + Private — varian Private &amp; Sharing dengan durasi sama memakai satu kolam stok (1 akun = 2 slot Sharing / 1 Private). Pastikan kind varian sudah diisi Private/Sharing.</label></div>
       </div>
@@ -955,6 +959,7 @@ function editVariant(id){
       <label>Supplier Product ID / Service ID (kosongkan = pakai ID produk — isi kalau varian ini terhubung ke produk supplier yang berbeda, mis. varian ChatGPT lain)</label>
       <input id="vfSpid" value="${esc(v.supplier_product_id||'')}" placeholder="${esc(prodSpid)}">
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfEnabled" ${v.enabled?'checked':''}> Aktif (tampil di katalog bot)</label>
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfRequireEmail" ${v.require_email?'checked':''}> 📧 Minta Email Pembeli (Kirim Email) — pembeli diminta emailnya sebelum lanjut (untuk produk invite dsb.)</label>
       <h3 style="margin-top:10px">📱 WhatsApp</h3>
       <label>Deskripsi WA (petunjuk: "ketik 1 untuk Beli…")</label>
       <textarea id="vfDescWa">${esc(v.description_wa||'')}</textarea>
@@ -989,6 +994,7 @@ async function saveVariantForm(id){
     link: document.getElementById('vfLink').value.trim(),
     supplier_product_id: document.getElementById('vfSpid').value.trim(),
     enabled: document.getElementById('vfEnabled').checked,
+    require_email: document.getElementById('vfRequireEmail').checked,
     description_wa: document.getElementById('vfDescWa').value,
     action_word: document.getElementById('vfActionWord').value.trim(),
     description_tg: document.getElementById('vfDescTg').value,
@@ -1099,7 +1105,7 @@ async function loadOrders(){
     hideTokenBanner();
     document.getElementById('orders').innerHTML = list.length
       ? '<table><tr><th>Kode</th><th>Produk</th><th>Pembeli</th><th>Total</th><th>Status</th><th>Aksi</th></tr>'+list.map(o=>`<tr>
-        <td class="mono">${esc(o.code)}</td><td>${esc(o.product_name)} — ${esc(o.variant_name)}<br><span class="muted">${esc(o.channel)} · ${esc(o.supplier||'')}</span>${o.supplier_status?`<br><span class="muted">Status supplier: ${esc(o.supplier_status)}</span>`:''}${o.notes?`<br><span class="muted">📝 ${esc(o.notes)}</span>`:''}</td>
+        <td class="mono">${esc(o.code)}</td><td>${esc(o.product_name)} — ${esc(o.variant_name)}<br><span class="muted">${esc(o.channel)} · ${esc(o.supplier||'')}</span>${o.supplier_status?`<br><span class="muted">Status supplier: ${esc(o.supplier_status)}</span>`:''}${o.buyer_email?`<br><span class="muted">📧 ${esc(o.buyer_email)}</span>`:''}${o.notes?`<br><span class="muted">📝 ${esc(o.notes)}</span>`:''}</td>
         <td>${esc(o.buyer_name||'')} <span class="muted">${esc(o.buyer_contact||'')}</span></td><td>${rupiah(o.total)}</td>
         <td><span class="badge">${esc(o.status)}</span></td>
         <td><button class="btn sm" onclick="orderDetail('${esc(o.code)}')">Detail</button>
@@ -1113,7 +1119,7 @@ async function loadOrders(){
 async function orderDetail(code){
   try{
     const o = await api('/orders/'+encodeURIComponent(code));
-    const note = prompt(`Pesanan ${o.code}\nStatus: ${o.status}\nProduk: ${o.product_name} — ${o.variant_name}\nTotal: ${rupiah(o.total)}\nSupplier order: ${o.supplier_order_id||'-'}\nStatus supplier: ${o.supplier_status||'-'}${o.supplier_status_at?` (terakhir dicek ${String(o.supplier_status_at).slice(0,16).replace('T',' ')})`:''}\nCatatan pembeli: ${o.notes||'-'}\n\nTulis catatan / ubah status? Kosongkan untuk batal.\nStatus baru (waiting_payment/paid/delivered/completed/complaint/cancelled) — ketik di bawah, atau ketik DELIVER:isi untuk tandai terkirim.`, '');
+    const note = prompt(`Pesanan ${o.code}\nStatus: ${o.status}\nProduk: ${o.product_name} — ${o.variant_name}\nTotal: ${rupiah(o.total)}\nSupplier order: ${o.supplier_order_id||'-'}\nStatus supplier: ${o.supplier_status||'-'}${o.supplier_status_at?` (terakhir dicek ${String(o.supplier_status_at).slice(0,16).replace('T',' ')})`:''}\nEmail pembeli: ${o.buyer_email||'-'}\nCatatan pembeli: ${o.notes||'-'}\n\nTulis catatan / ubah status? Kosongkan untuk batal.\nStatus baru (waiting_payment/paid/delivered/completed/complaint/cancelled) — ketik di bawah, atau ketik DELIVER:isi untuk tandai terkirim.`, '');
     if(note===null||!note) return;
     if(note.startsWith('DELIVER:')){
       await api('/orders/'+encodeURIComponent(code)+'/deliver',{method:'POST',body:JSON.stringify({delivered_item:note.slice(8)})});
