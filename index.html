@@ -717,6 +717,9 @@ function renderProductsList(){
           // Ronde 13: penanda varian yang meminta email pembeli.
           const emailLine = v.require_email
             ? `<p class="muted" style="font-size:12px;margin:2px 0 0">📧 Minta email pembeli (Kirim Email)</p>` : '';
+          // Ronde 20: penanda garansi per varian (hanya bila > 0 hari).
+          const warrantyLine = Number(v.warranty_days||0) > 0
+            ? `<p class="muted" style="font-size:12px;margin:2px 0 0">🛡️ Garansi: ${Math.floor(Number(v.warranty_days||0))} hari</p>` : '';
           return `
           <div style="border-top:1px solid var(--border);padding:8px 0">
             <div class="flex"><b>${esc(v.name)}</b><span class="badge mono">${esc(v.code||'')}</span><span>${rupiah(v.price)}</span><span class="badge">${esc(v.duration||'-')}</span><span class="badge">${esc(v.kind||'-')}</span><span class="badge">${esc(v.stock_type)}</span><span class="badge ${v.enabled?'ok':'warn'}">${v.enabled?'Aktif':'Nonaktif'}</span>
@@ -727,6 +730,7 @@ function renderProductsList(){
             <p class="muted" style="font-size:12px;margin:4px 0 0">${chLine}</p>
             ${spidLine}
             ${emailLine}
+            ${warrantyLine}
             <div data-vform="${v.id}"></div>
             ${v.delivery_template?`<details><summary style="font-size:12px;color:var(--muted)">Template pengiriman</summary><pre class="mono" style="white-space:pre-wrap">${esc(v.delivery_template)}</pre></details>`:''}
             ${stockable?'':`<p class="muted" style="font-size:12px">🔧 ${esc(v.stock_type)} — diproses supplier, tidak pakai stok.</p>`}
@@ -1057,6 +1061,8 @@ function editVariant(id){
       <input id="vfLink" value="${esc(v.link||'')}" placeholder="https://...">
       <label>Supplier Product ID / Service ID (kosongkan = pakai ID produk — isi kalau varian ini terhubung ke produk supplier yang berbeda, mis. varian ChatGPT lain)</label>
       <input id="vfSpid" value="${esc(v.supplier_product_id||'')}" placeholder="${esc(prodSpid)}">
+      <label>Garansi (hari) — 0 = tanpa garansi (tidak tampil di pembeli)</label>
+      <input id="vfWarranty" type="number" min="0" step="1" value="${Math.max(0, Math.floor(Number(v.warranty_days||0)))}">
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfEnabled" ${v.enabled?'checked':''}> Aktif (tampil di katalog bot)</label>
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfRequireEmail" ${v.require_email?'checked':''}> 📧 Minta Email Pembeli (Kirim Email) — pembeli diminta emailnya sebelum lanjut (untuk produk invite dsb.)</label>
       <h3 style="margin-top:10px">📱 WhatsApp</h3>
@@ -1094,6 +1100,7 @@ async function saveVariantForm(id){
     supplier_product_id: document.getElementById('vfSpid').value.trim(),
     enabled: document.getElementById('vfEnabled').checked,
     require_email: document.getElementById('vfRequireEmail').checked,
+    warranty_days: Math.max(0, Math.floor(Number(document.getElementById('vfWarranty').value)||0)),
     description_wa: document.getElementById('vfDescWa').value,
     action_word: document.getElementById('vfActionWord').value.trim(),
     description_tg: document.getElementById('vfDescTg').value,
