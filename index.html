@@ -784,6 +784,13 @@ function renderProductsList(){
           // Ronde 20: penanda garansi per varian (hanya bila > 0 hari).
           const warrantyLine = Number(v.warranty_days||0) > 0
             ? `<p class="muted" style="font-size:12px;margin:2px 0 0">🛡️ Garansi: ${Math.floor(Number(v.warranty_days||0))} hari</p>` : '';
+          // Ronde 24: penanda margin otomatis — modal terakhir + margin
+          // nominal; bila margin mati tapi modal diketahui, tampilkan
+          // modalnya saja (info, bukan harga otomatis).
+          const marginLine = (Number(v.margin_auto||0) === 1)
+            ? `<p class="muted" style="font-size:12px;margin:2px 0 0">⚡ Harga otomatis: modal ${v.cost_price!==null&&v.cost_price!==undefined&&Number(v.cost_price)>0?('Rp'+Number(v.cost_price).toLocaleString('id-ID')):'(belum diketahui)'} + margin Rp${Number(v.margin_amount||0).toLocaleString('id-ID')} = ${rupiah(v.price)}</p>`
+            : (v.cost_price!==null&&v.cost_price!==undefined&&Number(v.cost_price)>0
+              ? `<p class="muted" style="font-size:12px;margin:2px 0 0">💰 Modal terakhir: Rp${Number(v.cost_price).toLocaleString('id-ID')}</p>` : '');
           return `
           <div id="var-${v.id}" style="border-top:1px solid var(--border);padding:8px 0">
             <div class="flex"><b>${esc(v.name)}</b><span class="badge mono">${esc(v.code||'')}</span><span>${rupiah(v.price)}</span><span class="badge">${esc(v.duration||'-')}</span><span class="badge">${esc(v.kind||'-')}</span><span class="badge">${esc(v.stock_type)}</span><span class="badge ${v.enabled?'ok':'warn'}">${v.enabled?'Aktif':'Nonaktif'}</span>
@@ -795,6 +802,7 @@ function renderProductsList(){
             ${spidLine}
             ${emailLine}
             ${warrantyLine}
+            ${marginLine}
             <div data-vform="${v.id}"></div>
             ${v.delivery_template?`<details><summary style="font-size:12px;color:var(--muted)">Template pengiriman</summary><pre class="mono" style="white-space:pre-wrap">${esc(v.delivery_template)}</pre></details>`:''}
             ${stockable?'':`<p class="muted" style="font-size:12px">🔧 ${esc(v.stock_type)} — diproses supplier, tidak pakai stok.</p>`}
@@ -1112,7 +1120,13 @@ function editVariant(id){
       <h3>Edit Varian — ${esc(v.name)}</h3>
       <div class="row">
         <div><label>Nama varian</label><input id="vfName" value="${esc(v.name)}"></div>
-        <div><label>Harga jual (Rp, angka saja)</label><input id="vfPrice" type="number" value="${v.price}"></div>
+        <div id="vfPriceWrap"><label>Harga jual (Rp, angka saja)</label><input id="vfPrice" type="number" value="${v.price}"></div>
+      </div>
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfMarginAuto" ${Number(v.margin_auto||0)===1?'checked':''} onchange="vfMarginToggle()"> ⚡ Harga otomatis dari modal + margin (harga jual = harga modal supplier + margin; berubah sendiri tiap sync)</label>
+      <div id="vfMarginWrap" style="${Number(v.margin_auto||0)===1?'':'display:none'}">
+        <label>Margin (Rp, nominal tetap — contoh: modal Rp4.000 + margin Rp1.000 = jual Rp5.000)</label>
+        <input id="vfMarginAmount" type="number" min="0" step="1" value="${v.margin_amount===null||v.margin_amount===undefined?'':Math.floor(Number(v.margin_amount))}" oninput="vfMarginPreview()">
+        <p class="muted" id="vfMarginPreview" style="font-size:12px;margin:4px 0 0"></p>
       </div>
       <div class="row">
         <div><label>Durasi (contoh: 30 hari, 1 bulan)</label><input id="vfDuration" value="${esc(v.duration||'')}"></div>
@@ -1149,7 +1163,28 @@ function editVariant(id){
         <button class="btn ghost" onclick="cancelVariantForm(${v.id})">Batal</button>
       </div>
     </div>`;
+  window._vfCostPrice = Number(v.cost_price||0);
+  if (Number(v.margin_auto||0)===1) vfMarginPreview();
   box.scrollIntoView({ behavior:'smooth', block:'nearest' });
+}
+// Ronde 24: toggle margin otomatis — bila AKTIF, field harga jual tetap
+// disembunyikan (harga ditentukan modal + margin, bukan input manual);
+// bila NONAKTIF, kembali ke harga jual tetap seperti biasa. Margin yang
+// sudah tersimpan TIDAK dihapus saat toggle dimatikan (bisa diaktifkan
+// lagi kapan saja tanpa isi ulang).
+function vfMarginToggle(){
+  const on = document.getElementById('vfMarginAuto').checked;
+  document.getElementById('vfPriceWrap').style.display = on ? 'none' : '';
+  document.getElementById('vfMarginWrap').style.display = on ? '' : 'none';
+  if(on) vfMarginPreview();
+}
+function vfMarginPreview(){
+  const el = document.getElementById('vfMarginPreview'); if(!el) return;
+  const cost = Number(window._vfCostPrice||0);
+  const m = Number(document.getElementById('vfMarginAmount').value);
+  if(!cost || cost<=0){ el.textContent = 'Modal terakhir belum diketahui (sync dulu) — harga jual akan dihitung saat sync berikutnya.'; return; }
+  if(isNaN(m) || m<0){ el.textContent = 'Isi margin (Rp, 0 ke atas).'; return; }
+  el.textContent = 'Modal Rp'+cost.toLocaleString('id-ID')+' + margin Rp'+Math.floor(m).toLocaleString('id-ID')+' = jual Rp'+(cost+Math.floor(m)).toLocaleString('id-ID')+'.';
 }
 function cancelVariantForm(id){ const box = document.querySelector(`[data-vform="${id}"]`); if(box) box.innerHTML = ''; }
 async function saveVariantForm(id){
@@ -1157,9 +1192,22 @@ async function saveVariantForm(id){
   const price = Number(document.getElementById('vfPrice').value);
   if(!name) return toast('Nama varian wajib diisi.');
   if(isNaN(price) || price < 0) return toast('Harga jual harus angka (0 ke atas).');
+  // Ronde 24: margin otomatis (nominal Rp). Bila toggle AKTIF, margin
+  // wajib diisi; bila NONAKTIF, margin_amount tidak dikirim supaya nilai
+  // yang tersimpan tetap ada (bisa diaktifkan lagi kapan saja).
+  const marginAuto = document.getElementById('vfMarginAuto').checked;
+  let marginAmount = null;
+  if(marginAuto){
+    const mv = document.getElementById('vfMarginAmount').value;
+    if(mv === '' || mv === null) return toast('Isi margin (Rp) dulu, atau matikan "Harga otomatis".');
+    marginAmount = Math.floor(Number(mv));
+    if(isNaN(marginAmount) || marginAmount < 0) return toast('Margin (Rp) harus angka 0 ke atas.');
+  }
   const body = {
     name,
     price,
+    margin_auto: marginAuto,
+    ...(marginAuto ? { margin_amount: marginAmount } : {}),
     duration: document.getElementById('vfDuration').value.trim(),
     code: document.getElementById('vfCode').value.trim(),
     kind: document.getElementById('vfKind').value,
@@ -2172,6 +2220,14 @@ const INT_KEYS = [
   {key:'pterodactyl_default_location_id',label:'Pterodactyl Default Location ID',secret:false},
   {key:'shop_banner_url',label:'URL Banner Toko (dikirim tiap menu)',secret:false},
   {key:'public_url',label:'Public URL server bot (untuk webhook)',secret:false},
+  // Ronde 24: batas saldo menipis per supplier (Rp) — bot mengabari owner
+  // bila saldo di bawah batas ini (maks 1 alert per supplier per 24 jam
+  // selama masih di bawah batas; kosongkan = pakai default Rp100.000).
+  {key:'low_balance_lhie',label:'Batas saldo menipis Lhie (Rp — kosong = Rp100.000)',secret:false},
+  {key:'low_balance_lollipop',label:'Batas saldo menipis Lollipop (Rp — kosong = Rp100.000)',secret:false},
+  {key:'low_balance_buzzerpanel',label:'Batas saldo menipis BuzzerPanel (Rp — kosong = Rp100.000)',secret:false},
+  {key:'low_balance_fireflazz',label:'Batas saldo menipis Sumbu/Fireflazz (Rp — kosong = Rp100.000)',secret:false},
+  {key:'low_balance_buymail',label:'Batas saldo menipis BuyMail (Rp — kosong = Rp100.000)',secret:false},
 ];
 function renderIntegrations(list){
   // Ronde 19: jaga scroll saat daftar integrasi diganti.
