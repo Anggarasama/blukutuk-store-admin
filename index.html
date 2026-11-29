@@ -183,6 +183,7 @@
   <button data-tab="integrasi">🔑 Integrasi</button>
   <button data-tab="pengaturan">⚙️ Pengaturan</button>
   <button data-tab="sosmed">🌐 Sosmed</button>
+  <button data-tab="link">🔗 Link</button>
 </nav>
 <main>
   <!-- Banner token: muncul kalau API menolak (401) — token belum diisi / salah -->
@@ -420,6 +421,17 @@
       <div id="smmCategories"><p class="muted">Pilih grup di atas untuk melihat kategorinya.</p></div>
     </div>
   </section>
+
+  <!-- LINK — REDIRECT & BIO -->
+  <section id="tab-link">
+    <div class="card">
+      <h2><span class="dot" style="background:linear-gradient(135deg,#059669,#10b981)"></span>🔗 Link — Redirect &amp; Bio</h2>
+      <p class="muted">Link pendek <b class="mono">blukutuk-store-admin.vercel.app/r/slug</b> yang mengarah ke tujuan apa pun (saluran Telegram, saluran WhatsApp, web, dll). Link ini yang dipakai di teks bot — WhatsApp tidak mendukung hyperlink dengan teks kustom, jadi URL pendek inilah yang tampil biru + bisa dipencet. Halaman <b>okta-anggara.my.id/links</b> membaca daftar link di sini secara live — tambah link di sini, langsung muncul di halaman bio sebagai tombol. Link yang <b>dinonaktifkan</b> tidak bisa dibuka (404) dan tidak tampil di halaman bio.</p>
+      <div class="flex"><button class="btn" onclick="newLink()">+ Tambah Link</button><button class="btn ghost" onclick="loadLinks()">↻ Muat ulang</button></div>
+      <div id="linkForm"></div>
+      <div id="links"><p class="muted">Memuat…</p></div>
+    </div>
+  </section>
 </main>
 <div class="toast" id="toast"></div>
 <footer>Blukutuk Store · Bot v1 — 1 backend · 1 database · WA + Telegram · NexaPayz</footer>
@@ -476,6 +488,7 @@ document.querySelectorAll('#tabs button').forEach(b=>{
     if(b.dataset.tab==='teks') loadChannelTexts();
     if(b.dataset.tab==='integrasi') loadIntegrations();
     if(b.dataset.tab==='sosmed') loadSmmGroups();
+    if(b.dataset.tab==='link') loadLinks();
   };
 });
 // Dashboard
@@ -1442,6 +1455,121 @@ async function deleteSmmGroup(id){
     await api('/smm-groups/'+id,{method:'DELETE'});
     if(window._smmSelectedGroup===id) window._smmSelectedGroup = null;
     toast('Grup dihapus.'); loadSmmGroups();
+  }catch(e){ toast(e.message); }
+}
+// ---------- Link redirect (ronde 12, tab 🔗 Link) ----------
+const LINK_ICONS = { whatsapp:['💬','WhatsApp'], telegram:['✈️','Telegram'], blog:['🖋️','Blog'], link:['🔗','Link umum'] };
+const LINK_SHORT_BASE = 'https://blukutuk-store-admin.vercel.app';
+function linkShortUrl(slug){ return LINK_SHORT_BASE + '/r/' + slug; }
+async function loadLinks(){
+  try{
+    const list = await api('/redirects');
+    hideTokenBanner();
+    window._links = list;
+    renderLinks();
+  }catch(e){ handleLoadError(e, 'links'); }
+}
+function renderLinks(){
+  const list = window._links || [];
+  const box = document.getElementById('links'); if(!box) return;
+  if(!list.length){ box.innerHTML = '<p class="muted">Belum ada link — tekan + Tambah Link.</p>'; return; }
+  box.innerHTML = list.map(r=>{
+    const ic = LINK_ICONS[r.icon] || LINK_ICONS.link;
+    const short = linkShortUrl(r.slug);
+    return `<div class="card plain" style="box-shadow:none">
+    <div class="flex" style="justify-content:space-between;align-items:flex-start;gap:8px">
+      <div style="flex:1;min-width:0">
+        <b style="font-size:16px">${ic[0]} ${esc(r.label||r.slug)}</b> ${Number(r.enabled)?'<span class="muted">· aktif</span>':'<span class="muted">· nonaktif</span>'}
+        <div class="muted" style="font-size:13px"><a href="${esc(short)}" target="_blank" rel="noopener">${esc(short)}</a></div>
+        <div class="muted" style="font-size:13px;word-break:break-all">→ ${esc(r.target_url)}</div>
+        <div class="muted" style="font-size:13px">${Number(r.hits||0)} klik · ikon: ${ic[1]} · urutan: ${Number(r.sort_order||0)}</div>
+      </div>
+      <div class="flex" style="flex-wrap:nowrap">
+        <button class="btn sm" onclick="copyShortLink('${esc(r.slug)}')">📋 Salin</button>
+        <button class="btn sm ghost" onclick="toggleLink(${r.id})">${Number(r.enabled)?'⏸️ Nonaktifkan':'▶️ Aktifkan'}</button>
+        <button class="btn sm ghost" onclick="editLink(${r.id})">Edit</button>
+        <button class="btn sm ghost" onclick="deleteLink(${r.id})">Hapus</button>
+      </div>
+    </div></div>`;
+  }).join('');
+}
+async function copyShortLink(slug){
+  const url = linkShortUrl(slug);
+  try{ await navigator.clipboard.writeText(url); }
+  catch(e){
+    const ta=document.createElement('textarea'); ta.value=url; document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); }catch(e2){}
+    ta.remove();
+  }
+  toast('Link pendek disalin — tempel di chat/bio.');
+}
+function linkFormHtml(r){
+  const isEdit = !!r;
+  const v = r || { label:'', slug:'', target_url:'', icon:'link', sort_order:0, enabled:1 };
+  const iconOpts = Object.entries(LINK_ICONS).map(([k,[em,lb]])=>`<option value="${k}"${v.icon===k?' selected':''}>${em} ${lb}</option>`).join('');
+  return `
+    <div class="card plain" style="box-shadow:none;margin-top:8px">
+      <h3>${isEdit ? 'Edit Link — '+esc(v.label||v.slug) : 'Tambah Link Baru'}</h3>
+      <div class="row">
+        <div><label>Label (tampil di tombol bio)</label><input id="lkLabel" value="${esc(v.label||'')}" placeholder="Contoh: Saluran WhatsApp"></div>
+        <div><label>Slug (bagian belakang link pendek)</label><input id="lkSlug" value="${esc(v.slug||'')}" placeholder="Contoh: wa" maxlength="32"></div>
+      </div>
+      <label>URL tujuan</label>
+      <input id="lkTarget" value="${esc(v.target_url||'')}" placeholder="https://...">
+      <div class="row">
+        <div><label>Ikon tombol</label><select id="lkIcon">${iconOpts}</select></div>
+        <div><label>Urutan tampil</label><input id="lkOrder" type="number" value="${Number(v.sort_order||0)}"></div>
+      </div>
+      ${isEdit ? `<label><input type="checkbox" id="lkEnabled" ${Number(v.enabled)?'checked':''} style="width:auto"> Link aktif (bisa dibuka &amp; tampil di bio)</label>` : ''}
+      <div class="flex" style="margin-top:8px">
+        <button class="btn" onclick="saveLink(${isEdit ? v.id : ''})">💾 Simpan Link</button>
+        <button class="btn ghost" onclick="cancelLinkForm()">Batal</button>
+      </div>
+    </div>`;
+}
+function newLink(){
+  const box = document.getElementById('linkForm'); if(!box) return;
+  box.innerHTML = linkFormHtml(null);
+  document.getElementById('lkLabel').focus();
+}
+function editLink(id){
+  const r = (window._links||[]).find(x=>x.id===id); if(!r) return;
+  const box = document.getElementById('linkForm'); if(!box) return;
+  box.innerHTML = linkFormHtml(r);
+  document.getElementById('lkLabel').focus();
+}
+function cancelLinkForm(){ const box = document.getElementById('linkForm'); if(box) box.innerHTML = ''; }
+async function saveLink(id){
+  const label = document.getElementById('lkLabel').value.trim();
+  const slug = document.getElementById('lkSlug').value.trim();
+  const target = document.getElementById('lkTarget').value.trim();
+  const icon = document.getElementById('lkIcon').value;
+  const sort_order = Number(document.getElementById('lkOrder').value || 0);
+  if(!label) return toast('Label wajib diisi.');
+  if(!slug) return toast('Slug wajib diisi.');
+  if(!target) return toast('URL tujuan wajib diisi.');
+  const body = { label, slug, target_url: target, icon, sort_order };
+  const enEl = document.getElementById('lkEnabled');
+  if(enEl) body.enabled = enEl.checked ? 1 : 0;
+  try{
+    if(id) await api('/redirects/'+id,{method:'PUT',body:JSON.stringify(body)});
+    else await api('/redirects',{method:'POST',body:JSON.stringify(body)});
+    cancelLinkForm(); toast(id?'Link disimpan.':'Link baru dibuat.'); loadLinks();
+  }catch(e){ toast(e.message); }
+}
+async function toggleLink(id){
+  const r = (window._links||[]).find(x=>x.id===id); if(!r) return;
+  try{
+    await api('/redirects/'+id,{method:'PUT',body:JSON.stringify({enabled: Number(r.enabled)?0:1})});
+    toast(Number(r.enabled)?'Link dinonaktifkan.':'Link diaktifkan.'); loadLinks();
+  }catch(e){ toast(e.message); }
+}
+async function deleteLink(id){
+  const r = (window._links||[]).find(x=>x.id===id);
+  if(!confirm('Hapus link "'+(r?r.label||r.slug:id)+'"? Link pendeknya langsung tidak bisa dibuka.')) return;
+  try{
+    await api('/redirects/'+id,{method:'DELETE'});
+    toast('Link dihapus.'); loadLinks();
   }catch(e){ toast(e.message); }
 }
 function newSmmCategory(){
