@@ -427,7 +427,7 @@
     </div>
     <div class="card">
       <h3>Gateway aktif</h3>
-      <p class="muted">Sekarang: <b>NexaPayz</b> (starter). Pindah ke <b>Duitku</b> hanya setelah KYC disetujui + QRIS aktif. Ubah di tab Integrasi → gateway_active.</p>
+      <p class="muted">Sekarang: <b>NexaPayz</b> (starter). <b>AverPay</b> bisa dipilih di tab Integrasi → Gateway aktif (isi API Key AverPay dulu — dari dashboard AverPay → menu Profil — dan isi Callback URL di dashboard AverPay dengan <code>https://blukutuk-store-admin.vercel.app/webhooks/averpay</code>). Pindah ke <b>Duitku</b> hanya setelah KYC disetujui + QRIS aktif.</p>
     </div>
   </section>
 
@@ -2298,9 +2298,13 @@ const INT_KEYS = [
   {key:'nexapayz_api_key',label:'NexaPayz API Key',secret:true},
   {key:'nexapayz_webhook_secret',label:'NexaPayz Webhook Secret',secret:true},
   {key:'nexapayz_base_url',label:'NexaPayz Base URL',secret:false},
+  // Ronde 33: AverPay — gateway QRIS kedua. API Key diisi dari dashboard
+  // AverPay > menu Profil. Dipakai bila Gateway aktif = averpay.
+  {key:'averpay_api_key',label:'AverPay API Key (dari dashboard AverPay > menu Profil)',secret:true},
+  {key:'averpay_base_url',label:'AverPay Base URL (default: https://averpay.web.id)',secret:false},
   {key:'duitku_merchant_code',label:'Duitku Merchant Code (nanti)',secret:true},
   {key:'duitku_api_key',label:'Duitku API Key (nanti)',secret:true},
-  {key:'gateway_active',label:'Gateway aktif (nexapayz / duitku)',secret:false},
+  {key:'gateway_active',label:'Gateway aktif (nexapayz / averpay / duitku)',secret:false},
   {key:'turso_database_url',label:'Turso Database URL (libsql://... — isi setelah buat database di turso.tech)',secret:false},
   {key:'turso_auth_token',label:'Turso Auth Token (dibuat di dashboard Turso)',secret:true},
   {key:'lollipop_api_key',label:'Lollipop SMM API Key',secret:true},
@@ -2340,6 +2344,21 @@ function renderIntegrations(list){
   (list||[]).forEach(x=>{ byKey[x.key]=x; });
   document.getElementById('integrations').innerHTML = INT_KEYS.map(x=>{
     const filled = byKey[x.key] ? !!byKey[x.key].filled : false;
+    // Ronde 33: pemilih gateway sebagai dropdown (bukan teks bebas —
+    // salah ketik 'Averpay'/'averPay' dulu diam-diam jadi NexaPayz).
+    if (x.key === 'gateway_active') {
+      const cur = String((byKey[x.key] && byKey[x.key].value) || 'nexapayz').toLowerCase();
+      const sel = ['nexapayz','averpay','duitku'].includes(cur) ? cur : 'nexapayz';
+      const opts = {nexapayz:'NexaPayz', averpay:'AverPay', duitku:'Duitku (stub — KYC masih proses)'};
+      return `
+      <div id="int-${esc(x.key)}" style="border-top:1px solid var(--border);padding:10px 0">
+        <label>${esc(x.label)} ${filled?'<span class="badge ok">Terisi</span>':'<span class="badge warn">Belum diisi</span>'}</label>
+        <div class="flex">
+          <select data-int-key="${esc(x.key)}" style="flex:1">${Object.entries(opts).map(([v,l])=>`<option value="${v}"${v===sel?' selected':''}>${l}</option>`).join('')}</select>
+        </div>
+        <span class="muted" style="font-size:12px">Pilih gateway QRIS yang dipakai bot. AverPay butuh API Key diisi dulu (baris di atas). Order yang sudah dibuat tetap dicek ke gateway pembuatnya.</span>
+      </div>`;
+    }
     return `
       <div id="int-${esc(x.key)}" style="border-top:1px solid var(--border);padding:10px 0">
         <label>${esc(x.label)} ${filled?'<span class="badge ok">Terisi</span>':'<span class="badge warn">Belum diisi</span>'}</label>
