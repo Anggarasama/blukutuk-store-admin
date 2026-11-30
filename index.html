@@ -18,7 +18,7 @@
     --shadow:0 8px 28px rgba(0,0,0,.45); --shadow-lg:0 14px 40px rgba(0,0,0,.55);
   }
   *{box-sizing:border-box}
-  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;overscroll-behavior-y:none}
   body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.6;font-size:16px;transition:background .25s,color .25s}
   :focus-visible{outline:3px solid rgba(79,70,229,.55);outline-offset:2px;border-radius:8px}
 
@@ -305,7 +305,7 @@
   <section id="tab-supplier">
     <div class="card">
       <h2><span class="dot" style="background:linear-gradient(135deg,#d97706,#f59e0b)"></span>Supplier — pilih produk yang dijual</h2>
-      <p class="muted">Semua produk supplier default <b>OFF</b>. Anggara aktifkan sendiri yang dipilih saja. Harga jual = harga supplier + markup (isi di kolom Harga Jual). Tombol <b>Jual ▶</b> memasukkan produk ke katalog WA/Telegram dengan <b>nama produknya saja</b> (tanpa nama penyedia) — nama &amp; kode bisa diubah di tab Produk, stok ngikut Lhie. <b>SMM (Lollipop / BuzzerPanel):</b> Harga Jual yang diisi = harga <b>per 100</b> (rate supplier adalah per 1000); produk yang dipublish masuk kategori <b>smm</b> dan tampil di grup Kebutuhan Sosmed di dalam Katalog. <b>Fireflazz:</b> produk yang dipublish masuk kategori <b>topup</b> (grup Top up Game di Katalog), Harga Jual <b>wajib diisi</b> — pesanan Fireflazz (Sumbu) memotong <b>saldo Sumbu</b>, isi saldo dulu (setoran pertama min Rp100.000).</p>
+      <p class="muted">Semua produk supplier default <b>OFF</b>. Anggara aktifkan sendiri yang dipilih saja. Harga jual = harga supplier + markup — isi langsung di kolom Harga Jual tiap baris (ketik angkanya, lalu tekan Enter atau pindah kolom untuk menyimpan). Tombol <b>Jual ▶</b> memasukkan produk ke katalog WA/Telegram dengan <b>nama produknya saja</b> (tanpa nama penyedia) — nama &amp; kode bisa diubah di tab Produk, stok ngikut Lhie. <b>SMM (Lollipop / BuzzerPanel):</b> Harga Jual yang diisi = harga <b>per 100</b> (rate supplier adalah per 1000); produk yang dipublish masuk kategori <b>smm</b> dan tampil di grup Kebutuhan Sosmed di dalam Katalog. <b>Fireflazz:</b> produk yang dipublish masuk kategori <b>topup</b> (grup Top up Game di Katalog), Harga Jual <b>wajib diisi</b> — pesanan Fireflazz (Sumbu) memotong <b>saldo Sumbu</b>, isi saldo dulu (setoran pertama min Rp100.000).</p>
       <div class="flex">
         <button class="btn" onclick="syncSupplier('lhie')">↻ Sync Katalog Lhie</button>
         <button class="btn" onclick="syncSupplier('lollipop')">↻ Sync Layanan Lollipop</button>
@@ -315,6 +315,20 @@
         <button class="btn ghost" onclick="loadSupplier('lollipop')">Lihat Lollipop</button>
         <button class="btn ghost" onclick="loadSupplier('buzzerpanel')">Lihat BuzzerPanel</button>
         <button class="btn ghost" onclick="loadSupplier('fireflazz')">Lihat Fireflazz</button>
+      </div>
+      <div id="supplierError" class="err" style="display:none"></div>
+      <div class="flex" style="flex-wrap:wrap" id="supplierToolbar">
+        <input id="supSearch" type="search" placeholder="🔍 Cari nama layanan..." oninput="supplierFilterChanged()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" style="flex:1;min-width:200px" enterkeyhint="search">
+        <button class="btn sm ghost" onclick="supplierClearSearch()">✕ Hapus</button>
+        <select id="supSort" onchange="supplierFilterChanged()" style="max-width:260px">
+          <option value="nama">Nama (A–Z)</option>
+          <option value="baru">Terakhir diperbarui (terbaru)</option>
+          <option value="murah">Harga Supplier termurah</option>
+          <option value="mahal">Harga Supplier termahal</option>
+        </select>
+        <input id="supMin" type="number" inputmode="numeric" placeholder="Min Rp" oninput="supplierFilterChanged()" style="max-width:140px">
+        <input id="supMax" type="number" inputmode="numeric" placeholder="Maks Rp" oninput="supplierFilterChanged()" style="max-width:140px">
+        <button class="btn sm ghost" onclick="supplierResetFilter()">↺ Reset filter</button>
       </div>
       <div id="supplierList"><p class="muted">Memuat…</p></div>
       <div id="smmPublishBox"></div>
@@ -1418,7 +1432,13 @@ function readSupplierFilterFromDom(){
   const v = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
   return { q: v('supSearch'), sort: v('supSort') || 'nama', min: v('supMin'), max: v('supMax') };
 }
-function supplierFilterChanged(){ renderSupplierTable(); }
+function supplierFilterChanged(){
+  // Ronde 27: debounce 150ms seperti pencarian Produk (ronde 14) — dulu
+  // tiap ketikan langsung membangun ulang tabel 1000+ baris (Lollipop)
+  // sehingga layar berkedut + scroll meloncat, terasa seperti refresh.
+  clearTimeout(window._supplierFilterTimer);
+  window._supplierFilterTimer = setTimeout(()=>{ renderSupplierTable(); }, 150);
+}
 function supplierClearSearch(){ const el = document.getElementById('supSearch'); if (el) el.value = ''; renderSupplierTable(); }
 function supplierResetFilter(){
   const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
@@ -1426,10 +1446,19 @@ function supplierResetFilter(){
   renderSupplierTable();
 }
 function renderSupplierTable(){
+  // Ronde 27: jaga scroll saat tabel diganti (pola ronde 19 — dulu fungsi
+  // ini satu-satunya render tanpa _takeScrollCapture/_restoreScroll).
+  const _sk = _takeScrollCapture();
+  try{
   const list = window._supplierData || [];
   const supplier = window._supplierView || window._supplier || 'lhie';
   const f = readSupplierFilterFromDom();
-  window._supplierFilter = f;
+  // Ronde 27: nama global dibedakan dari filter STRING tab Produk
+  // (window._supplierFilter, dipakai getShownProducts). Dulu keduanya
+  // memakai nama yang sama sehingga sekali tab Supplier dirender, tab
+  // Produk menampilkan 0 produk ("Menampilkan 0 dari 0") sampai chip
+  // supplier diklik lagi.
+  window._supFilter = f;
   const shown = sortSupplierItems(filterSupplierItems(list, f), f.sort || 'nama');
   const wrap = document.getElementById('supplierTableWrap');
   if (!wrap) return;
@@ -1441,10 +1470,31 @@ function renderSupplierTable(){
   wrap.innerHTML = syncLine + countLine + (shown.length
     ? '<table><tr><th>Produk</th><th>Harga Supplier</th><th>Harga Jual</th><th>Stok</th><th>Aktif?</th><th>Aksi</th></tr>'+shown.map(x=>`<tr>
         <td>${esc(x.name)}<br><span class="mono muted">${esc(x.supplier_product_id)}</span></td>
-        <td>${rupiah(x.supplier_price)}</td><td>${rupiah(x.sell_price)}</td><td>${supplierStockText(x)}</td>
+        <td>${rupiah(x.supplier_price)}</td><td><input class="supPrice" type="number" inputmode="numeric" min="0" step="1" value="${Number(x.sell_price||0)}" data-sup-id="${x.id}" onchange="saveSupplierPrice(${x.id},this)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" style="max-width:120px" aria-label="Harga jual ${esc(x.name)}"></td><td>${supplierStockText(x)}</td>
         <td><span class="badge ${x.enabled?'ok':'warn'}">${x.enabled?'AKTIF':'OFF'}</span></td>
         <td><button class="btn sm" onclick="toggleSupplier(${x.id},${x.enabled?0:1})">${x.enabled?'Matikan':'Aktifkan'}</button> <button class="btn sm" onclick="publishSupplier(${x.id})">Jual ▶</button></td></tr>`).join('')+'</table>'
     : '<p class="muted">Tidak ada produk yang cocok — ubah pencarian/filter, atau tekan ↺ Reset filter.</p>');
+  } finally { _restoreScroll(_sk); }
+}
+// Ronde 27: simpan Harga Jual dari input per baris (Enter / pindah kolom).
+// Dulu kolom Harga Jual hanya tampilan — harga hanya bisa diisi lewat
+// prompt() tombol Aktifkan, sementara tombol Jual ▶ tidak memakai harga itu.
+// PUT hanya mengirim sell_price (server mempertahankan enabled + field lain).
+async function saveSupplierPrice(id, el){
+  const row = (window._supplierData||[]).find(x=>x.id===id);
+  const prev = row ? Number(row.sell_price||0) : 0;
+  const n = Number(el.value);
+  if(!Number.isFinite(n) || n < 0){ toast('Harga jual harus angka (0 ke atas).'); el.value = prev; el.focus(); return; }
+  const val = Math.floor(n);
+  if(val === prev) return;
+  el.disabled = true;
+  try{
+    await api('/supplier-products/'+id,{method:'PUT',body:JSON.stringify({sell_price:val})});
+    if(row) row.sell_price = val;
+    el.value = val;
+    toast('Harga jual disimpan: '+rupiah(val)+'.');
+  }catch(e){ el.value = prev; toast(e.message); }
+  finally { el.disabled = false; }
 }
 // Supplier
 async function loadSupplier(supplier){
@@ -1453,29 +1503,31 @@ async function loadSupplier(supplier){
     hideTokenBanner();
     window._supplierData = list;
     window._supplierView = supplier;
-    window._supplierFilter = { q: '', sort: 'nama', min: '', max: '' };
+    // Ronde 27: filter TIDAK di-reset di sini (dulu tiap loadSupplier
+    // mengosongkan filter + membangun ulang toolbar — ketikan + filter
+    // hilang setiap toggle/publish/sync/ganti tab). Toolbar kini statis di
+    // HTML (di atas #supplierList) dan nilainya dibaca renderSupplierTable
+    // dari DOM, jadi filter bertahan di semua jalur. Hanya judul + tabel
+    // yang dibangun ulang; scroll dijaga renderSupplierTable (ronde 19).
     window._supplier = supplier;
-    // Kontrol cari/urut/filter dirender sekali per loadSupplier; tabel
-    // dirender ulang oleh renderSupplierTable() di dalam #supplierTableWrap
-    // (kontrol tidak ikut terhapus saat mengetik). Input ikut gaya panel
-    // (min-height 48px dari CSS).
+    const errBox = document.getElementById('supplierError');
+    if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
     document.getElementById('supplierList').innerHTML = `<h3>${esc(supplier.toUpperCase())} — ${list.length} produk tersimpan</h3>
-      <div class="flex" style="flex-wrap:wrap">
-        <input id="supSearch" type="search" placeholder="🔍 Cari nama layanan..." oninput="supplierFilterChanged()" style="flex:1;min-width:200px" enterkeyhint="search">
-        <button class="btn sm ghost" onclick="supplierClearSearch()">✕ Hapus</button>
-        <select id="supSort" onchange="supplierFilterChanged()" style="max-width:260px">
-          <option value="nama">Nama (A–Z)</option>
-          <option value="baru">Terakhir diperbarui (terbaru)</option>
-          <option value="murah">Harga Supplier termurah</option>
-          <option value="mahal">Harga Supplier termahal</option>
-        </select>
-        <input id="supMin" type="number" inputmode="numeric" placeholder="Min Rp" oninput="supplierFilterChanged()" style="max-width:140px">
-        <input id="supMax" type="number" inputmode="numeric" placeholder="Maks Rp" oninput="supplierFilterChanged()" style="max-width:140px">
-        <button class="btn sm ghost" onclick="supplierResetFilter()">↺ Reset filter</button>
-      </div>
       <div id="supplierTableWrap"></div>`;
     renderSupplierTable();
-  }catch(e){ handleLoadError(e, 'supplierList'); }
+  }catch(e){
+    // Ronde 27: gagal muat TIDAK menghapus toolbar/filter/tabel (dulu
+    // handleLoadError menimpa #supplierList dengan div error — ketikan
+    // hilang; itu yang terjadi saat proxy Vercel gagal dengan
+    // ROUTER_EXTERNAL_TARGET_ERROR). Error tampil di slot khusus di atas
+    // toolbar; data terakhir tetap tampil.
+    if(e && e.message==='UNAUTHORIZED'){ showTokenBanner(); }
+    else {
+      const errBox = document.getElementById('supplierError');
+      if (errBox) { errBox.style.display = ''; errBox.textContent = '❌ Gagal memuat dari server: '+e.message+' — data yang tampil masih data terakhir. Tekan tombol "Lihat …" / "↻ Sync" untuk coba lagi.'; }
+    }
+    toast('Gagal muat: '+e.message);
+  }
 }
 async function syncSupplier(kind){
   try{
@@ -1494,11 +1546,18 @@ async function syncSupplier(kind){
   }catch(e){ toast(e.message); }
 }
 async function toggleSupplier(id,enabled){
+  // Ronde 27: prompt() dihapus — harga diatur lewat input Harga Jual di
+  // barisnya (saveSupplierPrice). Dulu Matikan mengirim sell_price: 0
+  // sehingga harga ikut terhapus, dan Aktifkan menanyakan harga lewat
+  // prompt (kontrol berbeda dari tombol Jual ▶). Sekarang PUT hanya
+  // mengubah enabled; harga tidak disentuh. Baris diperbarui di tempat
+  // lewat renderSupplierTable (filter + scroll dijaga) — tanpa loadSupplier.
   try{
-    let sell = 0;
-    if(enabled){ sell = Number(prompt('Harga jual (Rp) untuk produk ini:', '10000')); if(!sell) return; }
-    await api('/supplier-products/'+id,{method:'PUT',body:JSON.stringify({enabled:!!enabled,sell_price:sell})});
-    toast(enabled?'Produk diaktifkan.':'Produk dimatikan.'); loadSupplier(window._supplier||'lhie');
+    await api('/supplier-products/'+id,{method:'PUT',body:JSON.stringify({enabled:!!enabled})});
+    const row = (window._supplierData||[]).find(x=>x.id===id);
+    if(row) row.enabled = enabled?1:0;
+    toast(enabled?'Produk diaktifkan.':'Produk dimatikan.');
+    renderSupplierTable();
   }catch(e){ toast(e.message); }
 }
 async function publishSupplier(id){
@@ -1507,10 +1566,30 @@ async function publishSupplier(id){
   // (langsung publish, body '{}').
   const row = (window._supplierData||[]).find(x=>x.id===id);
   if(row && (row.supplier==='lollipop' || row.supplier==='buzzerpanel')){ openSmmPublishDialog(row); return; }
+  // Ronde 27: simpan dulu harga dari input baris (bila berubah) supaya
+  // Jual memakai harga yang terlihat di layar; tolak publish Fireflazz
+  // dengan harga 0 di sini (dulu server yang menolak — pesannya menunjuk
+  // "kolom Harga Jual" yang tidak ada inputnya). Baris diperbarui di
+  // tempat (tanpa loadSupplier) supaya filter + scroll tidak hilang.
   try{
+    const priceEl = document.querySelector('input.supPrice[data-sup-id="'+id+'"]');
+    if(priceEl){
+      const typed = Math.floor(Number(priceEl.value)||0);
+      if(typed !== Number(row ? row.sell_price : 0)){
+        if(typed < 0){ toast('Harga jual harus angka (0 ke atas).'); priceEl.focus(); return; }
+        await api('/supplier-products/'+id,{method:'PUT',body:JSON.stringify({sell_price:typed})});
+        if(row) row.sell_price = typed;
+      }
+    }
+    if(row && row.supplier==='fireflazz' && Number(row.sell_price||0) <= 0){
+      toast('Isi Harga Jual dulu di kolom Harga Jual sebelum publish.');
+      if(priceEl) priceEl.focus();
+      return;
+    }
     const r = await api('/supplier-products/'+id+'/publish',{method:'POST',body:'{}'});
     toast(r.already ? ('Sudah ada di katalog (kode: '+(r.code||'')+'). Nama/kode tidak diubah.') : ('Dipublish ke katalog! Kode: '+(r.code||'')+' — nama & kode bisa diubah di tab Produk.'));
-    loadSupplier(window._supplier||'lhie');
+    if(row) row.enabled = 1;
+    renderSupplierTable();
   }catch(e){ toast(e.message); }
 }
 // Dialog publish SMM (ronde 7c): select berjenjang Sub-grup -> Kategori,
@@ -1557,11 +1636,30 @@ async function confirmSmmPublish(id){
   const gid = Number(document.getElementById('spGroup').value);
   const cid = Number(document.getElementById('spCat').value);
   if(!gid || !cid) return toast('Pilih sub-grup & kategori dulu.');
+  // Ronde 27: simpan dulu harga dari input baris; SMM dengan harga 0
+  // ditolak server (400) — cegat di sini dengan pesan + fokus ke inputnya.
+  const row = (window._supplierData||[]).find(x=>x.id===id);
+  const priceEl = document.querySelector('input.supPrice[data-sup-id="'+id+'"]');
+  if(priceEl){
+    const typed = Math.floor(Number(priceEl.value)||0);
+    if(typed !== Number(row ? row.sell_price : 0)){
+      if(typed < 0){ toast('Harga jual harus angka (0 ke atas).'); return; }
+      try{ await api('/supplier-products/'+id,{method:'PUT',body:JSON.stringify({sell_price:typed})}); if(row) row.sell_price = typed; }
+      catch(e){ toast(e.message); return; }
+    }
+  }
+  if(row && Number(row.sell_price||0) <= 0){
+    toast('Isi Harga Jual (per 100) dulu di kolom Harga Jual sebelum publish.');
+    closeSmmPublishDialog();
+    if(priceEl) priceEl.focus();
+    return;
+  }
   try{
     const r = await api('/supplier-products/'+id+'/publish',{method:'POST',body:JSON.stringify({smm_group_id:gid, smm_category_id:cid})});
     closeSmmPublishDialog();
     toast(r.already ? ('Sudah ada di katalog (kode: '+(r.code||'')+'). Nama/kode tidak diubah.') : ('Dipublish ke katalog! Kode: '+(r.code||'')+' — nama & kode bisa diubah di tab Produk.'));
-    loadSupplier(window._supplier||'lhie');
+    if(row) row.enabled = 1;
+    renderSupplierTable();
   }catch(e){ toast(e.message); }
 }
 // ---------- Sosmed: sub-grup & kategori SMM (ronde 7c) ----------
