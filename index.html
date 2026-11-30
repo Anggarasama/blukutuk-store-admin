@@ -2289,6 +2289,8 @@ const INT_KEYS = [
   {key:'owner_lid',label:'Owner LID (angka @lid, isi kalau pesan owner masuk sebagai @lid — lihat bot.log)',secret:false},
   {key:'admin_telegram',label:'Username Telegram Admin (tanpa @, contoh: blukutuk3x — ditampilkan di Bantuan)',secret:false},
   {key:'owner_telegram_id',label:'ID Chat Telegram Owner (angka — ketik /idchat di bot Telegram untuk melihat ID kamu)',secret:false},
+  // Ronde 28: channel Telegram penjualan (bot kirim 1 notif per order dibayar).
+  {key:'sales_channel_id',label:'ID Channel Telegram Penjualan (mis. -100xxxxxxxxxx — bot harus jadi admin channel; buat channel, tambahkan bot @blukutukstore_bot sebagai admin, lalu tempel ID channel-nya di sini)',secret:false},
   {key:'telegram_bot_token',label:'Telegram Bot Token (BotFather)',secret:true},
   {key:'nexapayz_api_key',label:'NexaPayz API Key',secret:true},
   {key:'nexapayz_webhook_secret',label:'NexaPayz Webhook Secret',secret:true},
