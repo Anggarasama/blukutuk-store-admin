@@ -541,6 +541,9 @@ function _restoreScroll(s){
   }
 }
 function rupiah(n){ return 'Rp'+Number(n||0).toLocaleString('id-ID'); }
+// Ronde 32: format angka polos (tanpa Rp) untuk jumlah awal SMM — null
+// bila bukan angka yang valid, supaya tidak pernah tampil "0" palsu.
+function fmtNum(n){ const v=Number(n); return Number.isFinite(v)?v.toLocaleString('id-ID'):null; }
 function showTokenBanner(){ document.getElementById('tokenBanner').classList.remove('hidden'); }
 function hideTokenBanner(){ document.getElementById('tokenBanner').classList.add('hidden'); }
 function authErrorHtml(){ return '<div class="err">🔒 <b>API menolak akses (401).</b> Admin Token belum diisi atau salah. Isi token di kotak kuning di atas, lalu tekan <b>Simpan &amp; Muat Ulang</b>.</div>'; }
@@ -1349,7 +1352,7 @@ async function loadOrders(){
     try{
     document.getElementById('orders').innerHTML = list.length
       ? '<table><tr><th>Kode</th><th>Produk</th><th>Pembeli</th><th>Total</th><th>Status</th><th>Aksi</th></tr>'+list.map(o=>`<tr id="ord-${o.code}">
-        <td class="mono">${esc(o.code)}</td><td>${esc(o.product_name)} — ${esc(o.variant_name)}<br><span class="muted">${esc(o.channel)} · ${esc(o.supplier||'')}</span>${o.supplier_status?`<br><span class="muted">Status supplier: ${esc(o.supplier_status)}</span>`:''}${o.buyer_email?`<br><span class="muted">📧 ${esc(o.buyer_email)}</span>`:''}${o.notes?`<br><span class="muted">📝 ${esc(o.notes)}</span>`:''}</td>
+        <td class="mono">${esc(o.code)}</td><td>${esc(o.product_name)} — ${esc(o.variant_name)}<br><span class="muted">${esc(o.channel)} · ${esc(o.supplier||'')}</span>${o.supplier_status?`<br><span class="muted">Status supplier: ${esc(o.supplier_status)}</span>`:''}${o.status==='completed'&&fmtNum(o.start_count)!==null?`<br><span class="muted">📊 Jumlah awal: ${esc(fmtNum(o.start_count))}</span>`:''}${o.buyer_email?`<br><span class="muted">📧 ${esc(o.buyer_email)}</span>`:''}${o.notes?`<br><span class="muted">📝 ${esc(o.notes)}</span>`:''}</td>
         <td>${esc(o.buyer_name||'')} <span class="muted">${esc(o.buyer_contact||'')}</span></td><td>${rupiah(o.total)}</td>
         <td><span class="badge">${esc(o.status)}</span></td>
         <td><button class="btn sm" onclick="orderDetail('${esc(o.code)}')">Detail</button>
@@ -1364,7 +1367,7 @@ async function loadOrders(){
 async function orderDetail(code){
   try{
     const o = await api('/orders/'+encodeURIComponent(code));
-    const note = prompt(`Pesanan ${o.code}\nStatus: ${o.status}\nProduk: ${o.product_name} — ${o.variant_name}\nTotal: ${rupiah(o.total)}\nSupplier order: ${o.supplier_order_id||'-'}\nStatus supplier: ${o.supplier_status||'-'}${o.supplier_status_at?` (terakhir dicek ${String(o.supplier_status_at).slice(0,16).replace('T',' ')})`:''}\nEmail pembeli: ${o.buyer_email||'-'}\nCatatan pembeli: ${o.notes||'-'}\n\nTulis catatan / ubah status? Kosongkan untuk batal.\nStatus baru (waiting_payment/paid/delivered/completed/complaint/cancelled) — ketik di bawah, atau ketik DELIVER:isi untuk tandai terkirim.`, '');
+    const note = prompt(`Pesanan ${o.code}\nStatus: ${o.status}\nProduk: ${o.product_name} — ${o.variant_name}\nTotal: ${rupiah(o.total)}\nSupplier order: ${o.supplier_order_id||'-'}\nStatus supplier: ${o.supplier_status||'-'}${o.supplier_status_at?` (terakhir dicek ${String(o.supplier_status_at).slice(0,16).replace('T',' ')})`:''}${o.status==='completed'&&fmtNum(o.start_count)!==null?`\nJumlah awal: ${fmtNum(o.start_count)}`:''}\nEmail pembeli: ${o.buyer_email||'-'}\nCatatan pembeli: ${o.notes||'-'}\n\nTulis catatan / ubah status? Kosongkan untuk batal.\nStatus baru (waiting_payment/paid/delivered/completed/complaint/cancelled) — ketik di bawah, atau ketik DELIVER:isi untuk tandai terkirim.`, '');
     if(note===null||!note) return;
     if(note.startsWith('DELIVER:')){
       await api('/orders/'+encodeURIComponent(code)+'/deliver',{method:'POST',body:JSON.stringify({delivered_item:note.slice(8)})});
@@ -1380,7 +1383,7 @@ async function orderDetail(code){
   }catch(e){ toast(e.message); }
 }
 async function checkDelivery(code){
-  try{ const r = await api('/orders/'+encodeURIComponent(code)+'/check-delivery',{method:'POST',body:'{}'}); toast(r.state?('Status '+(r.label||'Lhie')+': '+r.state+(r.orderStatus?(' — order: '+r.orderStatus):'')):(r.message||'Dicek.')); _scrollAnchorSel = '#ord-'+code; loadOrders(); }catch(e){ toast(e.message); }
+  try{ const r = await api('/orders/'+encodeURIComponent(code)+'/check-delivery',{method:'POST',body:'{}'}); toast(r.state?('Status '+(r.label||'Lhie')+': '+r.state+(r.orderStatus?(' — order: '+r.orderStatus):'')+(r.order&&r.order.status==='completed'&&fmtNum(r.order.start_count)!==null?(' · Jumlah awal: '+fmtNum(r.order.start_count)):'')):(r.message||'Dicek.')); _scrollAnchorSel = '#ord-'+code; loadOrders(); }catch(e){ toast(e.message); }
 }
 // Teks kolom Stok di tab Supplier — dibaca dari stock_info (JSON string).
 //   Lhie: {stock: N} -> angka "N" (stok hasil sync terakhir).
