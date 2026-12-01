@@ -2010,6 +2010,7 @@ function renderGrupKatalog(){
         <b style="font-size:16px">📁 ${esc(r.label||r.key)}</b> ${Number(r.enabled)?'<span class="muted">· aktif</span>':'<span class="muted">· nonaktif</span>'}
         <div class="muted" style="font-size:13px">key: <span class="mono">${esc(r.key)}</span> · urutan: ${Number(r.sort_order||0)} · ${Number(r.product_count||0)} produk aktif</div>
         <div class="muted" style="font-size:13px">Kategori: ${cats || '—'}</div>
+        ${r.description ? `<div style="font-size:13px">📝 ${esc(r.description)}</div>` : ''}
         ${unc ? `<div style="font-size:13px;color:#b45309">⚠️ ${unc}</div>` : ''}
       </div>
       <div class="flex" style="flex-wrap:nowrap">
@@ -2035,6 +2036,8 @@ function grupKatFormHtml(r){
       </div>
       <label>Kategori produk di grup ini (minimal 1)</label>
       <div>${catBoxes}</div>
+      <label>Deskripsi grup (dilihat pembeli di atas daftar produk halaman grup ini — kosongkan bila tidak perlu)</label>
+      <textarea id="gkDesc" rows="3" placeholder="Contoh: Panel server game — aktif 30 hari, dibuat otomatis setelah bayar.">${esc(v.description||'')}</textarea>
       <p class="muted" style="font-size:13px">Grup berisi Sosmed → membuka pemilih sub-grup SMM. Grup berisi Digital/Panel → membuka daftar aplikasi Premium App. Grup lain → membuka daftar produk langsung.</p>
       <div class="row">
         <div><label>Urutan tampil</label><input id="gkOrder" type="number" value="${Number(v.sort_order||0)}"></div>
@@ -2064,10 +2067,11 @@ async function saveGrupKatalog(id){
   const cats = Array.from(document.querySelectorAll('.gkCat:checked')).map(x=>x.value);
   const sort_order = Number(document.getElementById('gkOrder').value || 0);
   const enabled = document.getElementById('gkEnabled').checked ? 1 : 0;
+  const description = document.getElementById('gkDesc').value.trim();
   if(!label) return toast('Nama grup wajib diisi.');
   if(!id && !key) return toast('Key grup wajib diisi.');
   if(!cats.length) return toast('Pilih minimal 1 kategori produk.');
-  const body = { label, categories: cats, sort_order, enabled };
+  const body = { label, categories: cats, sort_order, enabled, description };
   if(!id) body.key = key;
   try{
     if(id) await api('/catalog-groups/'+id,{method:'PUT',body:JSON.stringify(body)});
