@@ -266,7 +266,7 @@
     </div>
     <div class="card">
       <h3>Template pengiriman — preview</h3>
-      <p class="muted">Placeholder yang didukung: {{email}} {{password}} {{username}} {{kode}} {{link}} {{pin}} {{nama_produk}} {{durasi}} {{panel_url}} {{server_name}} {{ram}} {{disk}}. Ini hanya alat preview — template yang dipakai bot adalah template di tiap varian, lalu template produknya, lalu template bawaan.</p>
+      <p class="muted">Placeholder yang didukung: {{email}} {{password}} {{password_panel}} {{username}} {{kode}} {{link}} {{pin}} {{nama_produk}} {{durasi}} {{panel_url}} {{server_name}} {{ram}} {{disk}}. Ini hanya alat preview — template yang dipakai bot adalah template di tiap varian, lalu template produknya, lalu template bawaan.</p>
       <label>Template</label>
       <textarea id="tplInput">📧 Email: {{email}}
 🔑 Password: {{password}}</textarea>
@@ -796,7 +796,7 @@ function renderProductsList(){
         <details><summary style="font-size:12px;color:var(--muted)">📝 Template pengiriman produk (dipakai kalau varian tidak punya template sendiri)</summary>
           <textarea data-ptpl="${p.id}" placeholder="Contoh:&#10;📧 Email: {{email}}&#10;🔑 Password: {{password}}">${esc(p.delivery_template||'')}</textarea>
           <div class="flex" style="margin-top:6px"><button class="btn sm" onclick="saveProductTemplate(${p.id})">💾 Simpan Template Produk</button></div>
-          <p class="muted">Placeholder: {{email}} {{password}} {{username}} {{kode}} {{link}} {{pin}} {{nama_produk}} {{durasi}} {{panel_url}} {{server_name}} {{ram}} {{disk}}. Kosongkan untuk memakai template bawaan.</p>
+          <p class="muted">Placeholder: {{email}} {{password}} {{password_panel}} {{username}} {{kode}} {{link}} {{pin}} {{nama_produk}} {{durasi}} {{panel_url}} {{server_name}} {{ram}} {{disk}}. Kosongkan untuk memakai template bawaan.</p>
         </details>
         <div data-pform="${p.id}"></div>
         ${(p.variants||[]).length && (p.variants||[]).every(v=>v.stock_type!=='otomatis' && v.stock_type!=='manual') ? `<p class="muted" style="font-size:12px">🔧 Produk ini diproses supplier — tidak ada stok yang bisa diisi di panel.</p>`:''}
@@ -1016,7 +1016,7 @@ function editProduct(id){
       <textarea id="pfDescWa">${esc(p.description_wa||p.description||'')}</textarea>
       <label>Deskripsi — Telegram (petunjuk: "ketuk tombol Beli…")</label>
       <textarea id="pfDescTg">${esc(p.description_tg||p.description||'')}</textarea>
-      <label>Template pengiriman produk (dipakai kalau varian tidak punya template sendiri — kosongkan untuk pakai template bawaan; variabel: {{email}} {{password}} {{link}} {{time}} {{kode}} {{nama_produk}} {{durasi}})</label>
+      <label>Template pengiriman produk (dipakai kalau varian tidak punya template sendiri — kosongkan untuk pakai template bawaan; variabel: {{email}} {{password}} {{password_panel}} {{link}} {{time}} {{kode}} {{nama_produk}} {{durasi}})</label>
       <textarea id="pfTpl" placeholder="Contoh:&#10;{{nama_produk}} — {{durasi}}&#10;Kode pesanan: {{kode}}">${esc(p.delivery_template||'')}</textarea>
       <label>Supplier Product ID / Service ID (kosongkan kalau manual)</label>
       <input id="pfSpid" value="${esc(p.supplier_product_id||'')}">
