@@ -823,6 +823,10 @@ function renderProductsList(){
             ? `<p class="muted" style="font-size:12px;margin:2px 0 0">⚡ Harga otomatis: modal ${v.cost_price!==null&&v.cost_price!==undefined&&Number(v.cost_price)>0?('Rp'+Number(v.cost_price).toLocaleString('id-ID')):'(belum diketahui)'} + margin Rp${Number(v.margin_amount||0).toLocaleString('id-ID')} = ${rupiah(v.price)}</p>`
             : (v.cost_price!==null&&v.cost_price!==undefined&&Number(v.cost_price)>0
               ? `<p class="muted" style="font-size:12px;margin:2px 0 0">💰 Modal terakhir: Rp${Number(v.cost_price).toLocaleString('id-ID')}</p>` : '');
+          // Ronde 48: indikator teks tambahan setelah pengiriman.
+          const afterDeliveryLine = (Number(v.after_delivery_enabled||0) === 1)
+            ? `<p class="muted" style="font-size:12px;margin:2px 0 0">📩 Teks tambahan setelah pengiriman aktif${(v.after_delivery_text||'').trim()?'':' (pakai teks default)'}</p>`
+            : '';
           return `
           <div id="var-${v.id}" style="border-top:1px solid var(--border);padding:8px 0">
             <div class="flex"><b>${esc(v.name)}</b><span class="badge mono">${esc(v.code||'')}</span><span>${rupiah(v.price)}</span><span class="badge">${esc(v.duration||'-')}</span><span class="badge">${esc(v.kind||'-')}</span><span class="badge">${esc(v.stock_type)}</span><span class="badge ${v.enabled?'ok':'warn'}">${v.enabled?'Aktif':'Nonaktif'}</span>
@@ -835,6 +839,7 @@ function renderProductsList(){
             ${emailLine}
             ${warrantyLine}
             ${marginLine}
+            ${afterDeliveryLine}
             <div data-vform="${v.id}"></div>
             ${v.delivery_template?`<details><summary style="font-size:12px;color:var(--muted)">Template pengiriman</summary><pre class="mono" style="white-space:pre-wrap">${esc(v.delivery_template)}</pre></details>`:''}
             ${stockable?'':`<p class="muted" style="font-size:12px">🔧 ${esc(v.stock_type)} — diproses supplier, tidak pakai stok.</p>`}
@@ -1172,6 +1177,9 @@ function editVariant(id){
       </div>
       <label>Template pengiriman (pakai {{email}} {{password}} {{link}} {{time}} dst — kosongkan untuk pakai template produk/bawaan)</label>
       <textarea id="vfTpl">${esc(v.delivery_template||'')}</textarea>
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfAfterDeliveryEnabled" ${Number(v.after_delivery_enabled||0)===1?'checked':''}> 📩 Kirim teks tambahan setelah pengiriman (bubble terpisah sesudah data akun/struk)</label>
+      <label>Teks tambahan setelah pengiriman (pakai {{kode}} {{username}} {{password_panel}} {{panel_url}} {{email}} {{link}} {{ram}} {{egg}} {{expiry}} {{time}} — kosongkan untuk pakai teks default di tab Teks &amp; Menu)</label>
+      <textarea id="vfAfterDeliveryText" placeholder="Contoh:&#10;📸 Upload bukti login (SS) di sini ya Kak:&#10;https://blukutuk-store-ss-login.vercel.app/?order={{kode}}&#10;&#10;Jika ada masalah, hubungi admin ya Kak.">${esc(v.after_delivery_text||'')}</textarea>
       <label>Link (untuk OTP — dipakai {{link}} di template kalau stok tidak punya link sendiri; kosongkan kalau tidak pakai)</label>
       <input id="vfLink" value="${esc(v.link||'')}" placeholder="https://...">
       <label>Supplier Product ID / Service ID (kosongkan = pakai ID produk — isi kalau varian ini terhubung ke produk supplier yang berbeda, mis. varian ChatGPT lain)</label>
@@ -1250,6 +1258,9 @@ async function saveVariantForm(id){
     enabled: document.getElementById('vfEnabled').checked,
     require_email: document.getElementById('vfRequireEmail').checked,
     warranty_days: Math.max(0, Math.floor(Number(document.getElementById('vfWarranty').value)||0)),
+    // Ronde 48: teks tambahan setelah pengiriman (per varian).
+    after_delivery_enabled: document.getElementById('vfAfterDeliveryEnabled').checked,
+    after_delivery_text: document.getElementById('vfAfterDeliveryText').value,
     description_wa: document.getElementById('vfDescWa').value,
     action_word: document.getElementById('vfActionWord').value.trim(),
     description_tg: document.getElementById('vfDescTg').value,
