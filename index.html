@@ -781,13 +781,17 @@ function renderProductsList(){
     }).join('');
     const effDesc = (p)=> channel==='telegram' ? (p.description_tg||p.description||'') : (p.description_wa||p.description||'');
     const cardHtml = (p)=>{
+      // Ronde 50: posisi global produk dalam urutan katalog (1 = paling
+      // atas). Daftar panel dikelompokkan per supplier, jadi posisi ini
+      // yang menunjukkan urutan sebenarnya di katalog pembeli.
+      const gi = list.findIndex(x=>x.id===p.id);
       const ks = keyStatus[p.supplier];
       const keyWarn = (p.supplier && p.supplier!=='manual' && ks && !ks.filled)
         ? `<p class="note" style="font-size:12px">⚠️ ${(ks.missing||[]).join(', ')} belum diisi — produk ini <b>tidak bisa diaktifkan</b>. Isi di tab Integrasi.</p>` : '';
       const desc = effDesc(p);
       return `
       <div class="card plain" id="prod-${p.id}" style="box-shadow:none">
-        <div class="flex"><b>${esc(p.name)}</b><span class="badge mono">${esc(p.code||'')}</span><span class="badge blue">${esc(p.app||'')}</span><span class="badge pink">${esc(p.type)}</span><span class="badge cyan">${esc(p.supplier)}</span><span class="badge ${p.enabled?'ok':'warn'}">${p.enabled?'Aktif':'Nonaktif'}</span>
+        <div class="flex"><span class="badge" title="Urutan di katalog bot (1 = paling atas)">#${gi+1}</span><button class="btn sm" onclick="moveProduct(${p.id},'up')" ${gi<=0?'disabled':''} title="Pindah ke atas di katalog">⬆️</button><button class="btn sm" onclick="moveProduct(${p.id},'down')" ${gi<0||gi>=list.length-1?'disabled':''} title="Pindah ke bawah di katalog">⬇️</button><b>${esc(p.name)}</b><span class="badge mono">${esc(p.code||'')}</span><span class="badge blue">${esc(p.app||'')}</span><span class="badge pink">${esc(p.type)}</span><span class="badge cyan">${esc(p.supplier)}</span><span class="badge ${p.enabled?'ok':'warn'}">${p.enabled?'Aktif':'Nonaktif'}</span>
         <button class="btn sm ghost" onclick="toggleProduct(${p.id},${p.enabled?0:1})">${p.enabled?'Nonaktifkan':'Aktifkan'}</button>
         <button class="btn sm ghost" onclick="editProduct(${p.id})">Edit</button>
         <button class="btn sm danger" onclick="deleteProduct(${p.id})">Hapus</button></div>
@@ -853,7 +857,7 @@ function renderProductsList(){
     const chipsBox = document.getElementById('prodChips');
     if(chipsBox) chipsBox.innerHTML = chips;
     const q = prodSearchQuery().trim();
-    const countLine = `<p class="muted">Menampilkan ${visible.length} dari ${shown.length} produk${shown.length!==list.length?` (total ${list.length})`:''}.</p>`;
+    const countLine = `<p class="muted">Menampilkan ${visible.length} dari ${shown.length} produk${shown.length!==list.length?` (total ${list.length})`:''}. Urutan = urutan di katalog bot (#1 = paling atas) — geser dengan tombol ⬆️⬇️ di tiap produk.</p>`;
     const emptyHtml = !shown.length
       ? (q ? `<p class="muted">🔍 Tidak ada produk yang cocok dengan &ldquo;${esc(q)}&rdquo; — ubah pencarian atau filter.</p>` : '<p class="muted">Belum ada produk.</p>')
       : '';
@@ -986,6 +990,27 @@ function stockQuickNext(id){
   if(pw) pw.focus();
 }
 function setSupplierFilter(s2){ window._supplierFilter = s2; window._prodPage = 1; if(window._products) renderProductsList(); else loadProducts(); }
+// Ronde 50: geser produk naik/turun satu langkah dalam urutan katalog
+// global (yang dilihat pembeli). Setelah pindah, daftar dimuat ulang +
+// halaman disesuaikan supaya kartu yang dipindah tetap terlihat (bisa
+// pindah halaman). Tombol di ujung sudah disabled — server juga balas
+// moved:false bila sudah di ujung.
+async function moveProduct(id, dir){
+  try{
+    const r = await api('/products/'+id+'/move',{method:'POST',body:JSON.stringify({direction:dir})});
+    if(r && r.moved === false){ toast(dir==='up'?'Sudah paling atas.':'Sudah paling bawah.'); return; }
+    await loadProducts();
+    const shown = getShownProducts();
+    const idx = shown.findIndex(p=>p.id===id);
+    if(idx>=0){
+      window._prodPage = Math.floor(idx / PROD_PAGE_SIZE) + 1;
+      renderProductsList();
+      const el = document.getElementById('prod-'+id);
+      if(el) el.scrollIntoView({behavior:'smooth', block:'start'});
+    }
+    toast(dir==='up'?'Produk dipindah ke atas.':'Produk dipindah ke bawah.');
+  }catch(e){ toast(e.message); }
+}
 async function newProduct(){
   const name = prompt('Nama produk / aplikasi (contoh: CapCut):'); if(!name) return;
   const app = prompt('Nama aplikasi (untuk grup katalog, contoh: CapCut):', name); if(app===null) return;
@@ -1393,14 +1418,23 @@ async function loadOrders(){
 async function orderDetail(code){
   try{
     const o = await api('/orders/'+encodeURIComponent(code));
-    const note = prompt(`Pesanan ${o.code}\nStatus: ${o.status}\nProduk: ${o.product_name} — ${o.variant_name}\nTotal: ${rupiah(o.total)}\nSupplier order: ${o.supplier_order_id||'-'}\nStatus supplier: ${o.supplier_status||'-'}${o.supplier_status_at?` (terakhir dicek ${String(o.supplier_status_at).slice(0,16).replace('T',' ')})`:''}${o.status==='completed'&&fmtNum(o.start_count)!==null?`\nJumlah awal: ${fmtNum(o.start_count)}`:''}\nEmail pembeli: ${o.buyer_email||'-'}\nCatatan pembeli: ${o.notes||'-'}\n\nTulis catatan / ubah status? Kosongkan untuk batal.\nStatus baru (waiting_payment/paid/delivered/completed/complaint/cancelled) — ketik di bawah, atau ketik DELIVER:isi untuk tandai terkirim.`, '');
+    const note = prompt(`Pesanan ${o.code}\nStatus: ${o.status}\nProduk: ${o.product_name} — ${o.variant_name}\nTotal: ${rupiah(o.total)}\nSupplier order: ${o.supplier_order_id||'-'}\nStatus supplier: ${o.supplier_status||'-'}${o.supplier_status_at?` (terakhir dicek ${String(o.supplier_status_at).slice(0,16).replace('T',' ')})`:''}${o.status==='completed'&&fmtNum(o.start_count)!==null?`\nJumlah awal: ${fmtNum(o.start_count)}`:''}\nEmail pembeli: ${o.buyer_email||'-'}\nCatatan pembeli: ${o.notes||'-'}${o.refunded_at?`\nRefund: sudah (${String(o.refunded_at).slice(0,16).replace('T',' ')})`:'\nRefund: belum'}${o.refund_confirm_pending_at?`\n⏳ Menunggu konfirmasi owner di Telegram (diminta ${String(o.refund_confirm_pending_at).slice(0,16).replace('T',' ')}) — ketik REFUND untuk proses langsung tanpa menunggu.` : ''}\n\nTulis catatan / ubah status? Kosongkan untuk batal.\nStatus baru (waiting_payment/paid/delivered/completed/complaint/cancelled) — ketik di bawah, atau ketik DELIVER:isi untuk tandai terkirim, atau ketik REFUND untuk kembalikan saldo ke dompet pembeli (SMM: proporsional dari status supplier terbaru).`, '');
     if(note===null||!note) return;
     if(note.startsWith('DELIVER:')){
       await api('/orders/'+encodeURIComponent(code)+'/deliver',{method:'POST',body:JSON.stringify({delivered_item:note.slice(8)})});
       toast('Pesanan ditandai terkirim.');
+    } else if(note.trim().toUpperCase()==='REFUND'){
+      // Ronde 51: tombol Refund panel (ketik REFUND di Detail) — kembalikan
+      // saldo untuk order cancelled/complaint lama yang belum pernah
+      // di-refund (mis. WB9BGK/J23FWL), atau SMM delivered/paid yang belum
+      // sempat dicek poller. Idempoten di server (refunded_at).
+      const r = await api('/orders/'+encodeURIComponent(code)+'/refund',{method:'POST',body:'{}'});
+      toast(r.refunded?('Refund '+rupiah(r.amount||0)+' ke saldo pembeli'+(r.delivered!==undefined?(' (terkirim '+fmtNum(r.delivered)+' dari '+fmtNum((r.delivered||0)+(r.remains||0))+')'):'')+'.'):(r.message||'Refund gagal.'));
     } else if(['waiting_payment','paid','delivered','completed','complaint','cancelled'].includes(note.trim())){
-      await api('/orders/'+encodeURIComponent(code),{method:'PATCH',body:JSON.stringify({status:note.trim()})});
-      toast('Status diubah.');
+      const r = await api('/orders/'+encodeURIComponent(code),{method:'PATCH',body:JSON.stringify({status:note.trim()})});
+      // Ronde 51: cancel manual dari panel ikut me-refund (server
+      // mengembalikan info refund di r.refund) — tampilkan hasilnya.
+      toast(r.refund?('Status diubah. '+(r.refund.message||'')):'Status diubah.');
     } else {
       await api('/orders/'+encodeURIComponent(code),{method:'PATCH',body:JSON.stringify({notes:note})});
       toast('Catatan disimpan.');
@@ -1798,7 +1832,8 @@ function renderSmmCategories(groupId, cats){
   const box = document.getElementById('smmCategories'); if(!box) return;
   if(!groupId){ box.innerHTML = '<p class="muted">Pilih grup di atas untuk melihat kategorinya.</p>'; return; }
   if(!cats.length){ box.innerHTML = '<p class="muted">Belum ada kategori — tekan + Tambah Kategori.</p>'; return; }
-  box.innerHTML = cats.map(c=>`<div class="card plain" id="smmc-${c.id}" style="box-shadow:none">
+  // Ronde 50: urutan kategori = urutan di katalog bot — geser dengan ⬆️⬇️.
+  box.innerHTML = '<p class="muted" style="font-size:12px">Urutan = urutan di katalog bot — geser dengan tombol ⬆️⬇️.</p>' + cats.map((c,ci)=>`<div class="card plain" id="smmc-${c.id}" style="box-shadow:none">
     <div class="flex" style="justify-content:space-between;align-items:flex-start;gap:8px">
       <div style="flex:1;min-width:0">
         <b style="font-size:15px">${esc(c.name)}</b>
@@ -1806,6 +1841,8 @@ function renderSmmCategories(groupId, cats){
         <div class="muted" style="font-size:13px">${c.product_count} layanan</div>
       </div>
       <div class="flex" style="flex-wrap:nowrap">
+        <button class="btn sm" onclick="moveSmmCategory(${c.id},'up')" ${ci===0?'disabled':''} title="Pindah ke atas">⬆️</button>
+        <button class="btn sm" onclick="moveSmmCategory(${c.id},'down')" ${ci===cats.length-1?'disabled':''} title="Pindah ke bawah">⬇️</button>
         <button class="btn sm ghost" onclick="editSmmCategory(${c.id})">Edit</button>
         <button class="btn sm ghost" onclick="deleteSmmCategory(${c.id})" ${c.name==='Lainnya'?'title="Kategori default — hanya bisa dihapus bila kosong"':''}>Hapus</button>
       </div>
@@ -2173,6 +2210,16 @@ async function deleteSmmCategory(id){
   if(c && c.name==='Lainnya' && used>0) return toast('Kategori "Lainnya" masih dipakai oleh '+used+' layanan — pindahkan dulu layanannya ke kategori lain sebelum menghapus kategori ini. ("Lainnya" adalah kategori default untuk layanan tanpa kategori.)');
   if(!confirm('Hapus kategori "'+(c?c.name:id)+'"? (Kategori yang masih dipakai layanan tidak bisa dihapus.)')) return;
   try{ await api('/smm-categories/'+id,{method:'DELETE'}); toast('Kategori dihapus.'); _scrollAnchorSel = '#smmc-'+id; loadSmmCategories(window._smmSelectedGroup); }catch(e){ toast(e.message); }
+}
+// Ronde 50: geser kategori naik/turun satu langkah dalam grupnya.
+async function moveSmmCategory(id, dir){
+  try{
+    const r = await api('/smm-categories/'+id+'/move',{method:'POST',body:JSON.stringify({direction:dir})});
+    if(r && r.moved === false){ toast(dir==='up'?'Sudah paling atas.':'Sudah paling bawah.'); return; }
+    _scrollAnchorSel = '#smmc-'+id; _pendingScroll = _captureScroll();
+    toast(dir==='up'?'Kategori dipindah ke atas.':'Kategori dipindah ke bawah.');
+    loadSmmCategories(window._smmSelectedGroup);
+  }catch(e){ toast(e.message); }
 }
 // Tombol
 function channelBadges(platform){
