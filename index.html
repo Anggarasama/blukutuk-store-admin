@@ -2457,6 +2457,10 @@ const INT_KEYS = [
   {key:'low_balance_buzzerpanel',label:'Batas saldo menipis BuzzerPanel (Rp — kosong = Rp100.000)',secret:false},
   {key:'low_balance_fireflazz',label:'Batas saldo menipis Sumbu/Fireflazz (Rp — kosong = Rp100.000)',secret:false},
   {key:'low_balance_buymail',label:'Batas saldo menipis BuyMail (Rp — kosong = Rp100.000)',secret:false},
+  // Ronde 58: toggle jenis klaim — pilihan yang nonaktif disembunyikan
+  // dari buyer (default: Premium App aktif, Refill Sosmed nonaktif).
+  {key:'claim_premium_enabled',label:'Klaim Garansi — Premium App (Aktif / Nonaktif)',secret:false},
+  {key:'claim_refill_enabled',label:'Klaim Refill — Sosmed (Aktif / Nonaktif)',secret:false},
 ];
 function renderIntegrations(list){
   // Ronde 19: jaga scroll saat daftar integrasi diganti.
@@ -2479,6 +2483,23 @@ function renderIntegrations(list){
           <select data-int-key="${esc(x.key)}" style="flex:1">${Object.entries(opts).map(([v,l])=>`<option value="${v}"${v===sel?' selected':''}>${l}</option>`).join('')}</select>
         </div>
         <span class="muted" style="font-size:12px">Pilih gateway QRIS yang dipakai bot. AverPay butuh API Key diisi dulu (baris di atas). Order yang sudah dibuat tetap dicek ke gateway pembuatnya.</span>
+      </div>`;
+    }
+    // Ronde 58: toggle klaim sebagai dropdown Aktif/Nonaktif (bukan teks
+    // bebas — salah ketik 'ya'/'on' dulu diam-diam jadi nonaktif).
+    if (x.key === 'claim_premium_enabled' || x.key === 'claim_refill_enabled') {
+      const cur = String((byKey[x.key] && byKey[x.key].value) || '').trim();
+      const sel = cur === '0' ? '0' : '1';
+      const hint = x.key === 'claim_premium_enabled'
+        ? 'Pilihan "Premium App" di layar Klaim Garansi. Nonaktif = pilihan disembunyikan dari buyer.'
+        : 'Pilihan "Refill Sosmed" di layar Klaim Garansi. Nonaktif = pilihan disembunyikan dari buyer (default).';
+      return `
+      <div id="int-${esc(x.key)}" style="border-top:1px solid var(--border);padding:10px 0">
+        <label>${esc(x.label)} ${filled?'<span class="badge ok">Terisi</span>':'<span class="badge warn">Belum diisi</span>'}</label>
+        <div class="flex">
+          <select data-int-key="${esc(x.key)}" style="flex:1"><option value="1"${sel==='1'?' selected':''}>Aktif</option><option value="0"${sel==='0'?' selected':''}>Nonaktif</option></select>
+        </div>
+        <span class="muted" style="font-size:12px">${hint}</span>
       </div>`;
     }
     return `
