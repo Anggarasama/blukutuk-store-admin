@@ -322,10 +322,12 @@
       <p class="muted">Semua produk supplier default <b>OFF</b>. Anggara aktifkan sendiri yang dipilih saja. Harga jual = harga supplier + markup — isi langsung di kolom Harga Jual tiap baris (ketik angkanya, lalu tekan Enter atau pindah kolom untuk menyimpan). Tombol <b>Jual ▶</b> memasukkan produk ke katalog WA/Telegram dengan <b>nama produknya saja</b> (tanpa nama penyedia) — nama &amp; kode bisa diubah di tab Produk, stok ngikut Lhie. <b>SMM (Lollipop / BuzzerPanel):</b> Harga Jual yang diisi = harga <b>per 100</b> (rate supplier adalah per 1000); produk yang dipublish masuk kategori <b>smm</b> dan tampil di grup Kebutuhan Sosmed di dalam Katalog. <b>Fireflazz:</b> produk yang dipublish masuk kategori <b>topup</b> (grup Top up Game di Katalog), Harga Jual <b>wajib diisi</b> — pesanan Fireflazz (Sumbu) memotong <b>saldo Sumbu</b>, isi saldo dulu (setoran pertama min Rp100.000).</p>
       <div class="flex">
         <button class="btn" onclick="syncSupplier('lhie')">↻ Sync Katalog Lhie</button>
+        <button class="btn" onclick="syncSupplier('ilinkin')">↻ Sync Katalog iLinkin</button>
         <button class="btn" onclick="syncSupplier('lollipop')">↻ Sync Layanan Lollipop</button>
         <button class="btn" onclick="syncSupplier('buzzerpanel')">↻ Sync Layanan BuzzerPanel</button>
         <button class="btn" onclick="syncSupplier('fireflazz')">↻ Sync Produk Fireflazz</button>
         <button class="btn ghost" onclick="loadSupplier('lhie')">Lihat Lhie</button>
+        <button class="btn ghost" onclick="loadSupplier('ilinkin')">Lihat iLinkin</button>
         <button class="btn ghost" onclick="loadSupplier('lollipop')">Lihat Lollipop</button>
         <button class="btn ghost" onclick="loadSupplier('buzzerpanel')">Lihat BuzzerPanel</button>
         <button class="btn ghost" onclick="loadSupplier('fireflazz')">Lihat Fireflazz</button>
@@ -351,6 +353,7 @@
       <h3>Catatan tiap supplier</h3>
       <ul style="font-size:14px">
         <li><b>Lhie:</b> order dibayar penuh dari saldo Lhie (IDR/USD, tidak bisa dibelah). Stok informasional, checkout recheck harga/stok. Pengiriman async (not_ready → processing → complete). Tombol “Cek Delivery” ada di detail pesanan.</li>
+        <li><b>iLinkin:</b> App Premium (akun: Netflix/Spotify/Canva/ChatGPT/CapCut/YouTube) + NokTel (nomor sewaan). Beli lewat quote (berlaku 2 menit) → order; pengiriman async, dicek tiap 5 menit + tombol “Cek Delivery” di detail pesanan. Baris “Produk — Varian” di tab Supplier hanya referensi harga/modal — publish dari baris produk utama, lalu isi spid varian di Edit Varian. Webhook belum dipakai (polling saja).</li>
         <li><b>Lollipop:</b> SMM (Perfect Panel API v2). Rate supplier per 1000; harga jual di panel adalah per 100. Produk yang dipublish masuk menu Kebutuhan Sosmed (kategori smm).</li>
         <li><b>BuzzerPanel:</b> SMM kedua (Perfect Panel API v2, https://buzzerpanel.id/api/v2). Sama seperti Lollipop — rate per 1000, harga jual per 100, publish ke kategori smm. API key diisi di tab Integrasi.</li>
         <li><b>BuyMail:</b> Gmail, modal contoh Rp4.800/akun, live-check 10–30 detik, refund maks 2 jam (screenshot HP). API terbuka setelah total deposit Rp100.000.</li>
@@ -406,7 +409,7 @@
     <div class="card">
       <h2><span class="dot" style="background:linear-gradient(135deg,#dc2626,#f59e0b)"></span>Integrasi — API Key</h2>
       <p class="muted">Semua kunci disimpan <b>di server (terenkripsi)</b>, tidak pernah di file HTML ini dan tidak pernah di-log. Nilai yang sudah tersimpan tampil sebagai <span class="mono">********</span> — ketik ulang hanya kalau mau mengganti. Tombol <b>Test</b> memeriksa koneksi ke tiap layanan.</p>
-      <div class="note">⚠️ Jangan pernah kirim kunci apa pun lewat chat. Isi di sini saja. Telegram Bot Token dari @BotFather. Key Lhie dari Store Bot (ditampilkan sekali). Key BuyMail setelah total deposit Rp100.000. Key Pterodactyl diawali <span class="mono">ptla_</span>.</div>
+      <div class="note">⚠️ Jangan pernah kirim kunci apa pun lewat chat. Isi di sini saja. Telegram Bot Token dari @BotFather. Key Lhie dari Store Bot (ditampilkan sekali). Key iLinkin (<span class="mono">lk_live_…</span>) dari dashboard iLinkin (ditampilkan sekali). Key BuyMail setelah total deposit Rp100.000. Key Pterodactyl diawali <span class="mono">ptla_</span>.</div>
       <div id="integrations"><p class="muted">Memuat daftar kunci…</p></div>
       <div class="flex" style="margin-top:12px"><button class="btn green" onclick="saveIntegrations()">💾 Simpan Semua Integrasi</button></div>
       <p class="muted" id="webhookLast">Memuat status webhook…</p>
@@ -762,7 +765,7 @@ function renderProductsList(){
   const maxPage = Math.max(1, Math.ceil(shown.length / PROD_PAGE_SIZE));
   window._prodPage = Math.min(page, maxPage);
   const visible = shown.slice(0, window._prodPage * PROD_PAGE_SIZE);
-    const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Server Game' };
+    const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', ilinkin:'iLinkin', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Server Game' };
     const SUPPLIER_ORDER = ['manual','fireflazz','buymail','lhie','lollipop','buzzerpanel','pterodactyl'];
     const groups = {};
     for(const p of visible){ const g = p.supplier||'manual'; (groups[g]=groups[g]||[]).push(p); }
@@ -889,7 +892,7 @@ function renderProductsList(){
 function renderStockSection(list, noteHtml){
   const box = document.getElementById('stockSection'); if(!box) return;
   const note = noteHtml || '';
-  const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Server Game' };
+  const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', ilinkin:'iLinkin', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Server Game' };
   const SUPPLIER_ORDER = ['manual','fireflazz','buymail','lhie','lollipop','buzzerpanel','pterodactyl'];
   const stockable = (list||[]).flatMap(p=>(p.variants||[]).filter(v=>v.stock_type==='otomatis'||v.stock_type==='manual').map(v=>({p, v})));
   if(!stockable.length){ box.innerHTML = note + '<p class="muted">Belum ada varian yang pakai stok (otomatis/manual). Varian supplier diproses supplier, tidak pakai stok panel.</p>'; return; }
@@ -1026,7 +1029,7 @@ async function newProduct(){
 // riwayat, beli_confirm, catatan, dsb.), bukan deskripsi produk.
 // Simpan -> PUT /api/products/:id (guard kunci supplier berlaku: produk
 // supplier tidak bisa diaktifkan kalau key-nya kosong).
-const PRODUCT_SUPPLIERS = ['manual','lollipop','buzzerpanel','lhie','buymail','fireflazz','pterodactyl'];
+const PRODUCT_SUPPLIERS = ['manual','lollipop','buzzerpanel','lhie','ilinkin','buymail','fireflazz','pterodactyl'];
 function editProduct(id){
   const p = (window._products||[]).find(x=>x.id===id); if(!p) return;
   const box = document.querySelector(`[data-pform="${id}"]`); if(!box) return;
@@ -2427,6 +2430,10 @@ const INT_KEYS = [
   {key:'buzzerpanel_api_url',label:'BuzzerPanel API URL (default: https://buzzerpanel.id/api/v2)',secret:false},
   {key:'lhie_api_key',label:'Lhie Store API Key (Bearer)',secret:true},
   {key:'lhie_base_url',label:'Lhie Base URL',secret:false},
+  // Ronde 56: iLinkin Store — Reseller API v1. Key lk_live_… diisi dari
+  // dashboard iLinkin (ditampilkan sekali saat dibuat, maks 5 key).
+  {key:'ilinkin_api_key',label:'iLinkin API Key (Bearer lk_live_…)',secret:true},
+  {key:'ilinkin_base_url',label:'iLinkin Base URL (default: https://ilinkin.store/api/v1)',secret:false},
   {key:'buymail_api_key',label:'BuyMail Simuru API Key',secret:true},
   {key:'buymail_base_url',label:'BuyMail Base URL',secret:false},
   {key:'buymail_webhook_secret',label:'BuyMail Webhook Secret',secret:true},
@@ -2445,6 +2452,7 @@ const INT_KEYS = [
   // bila saldo di bawah batas ini (maks 1 alert per supplier per 24 jam
   // selama masih di bawah batas; kosongkan = pakai default Rp100.000).
   {key:'low_balance_lhie',label:'Batas saldo menipis Lhie (Rp — kosong = Rp100.000)',secret:false},
+  {key:'low_balance_ilinkin',label:'Batas saldo menipis iLinkin (Rp — kosong = Rp100.000)',secret:false},
   {key:'low_balance_lollipop',label:'Batas saldo menipis Lollipop (Rp — kosong = Rp100.000)',secret:false},
   {key:'low_balance_buzzerpanel',label:'Batas saldo menipis BuzzerPanel (Rp — kosong = Rp100.000)',secret:false},
   {key:'low_balance_fireflazz',label:'Batas saldo menipis Sumbu/Fireflazz (Rp — kosong = Rp100.000)',secret:false},
