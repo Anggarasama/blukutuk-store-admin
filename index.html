@@ -1154,12 +1154,25 @@ async function loadPfSmmCats(selectedId){
 }
 async function toggleProduct(id,enabled){ try{ await api('/products/'+id,{method:'PUT',body:JSON.stringify({enabled:!!enabled})}); _scrollAnchorSel = '#prod-'+id; loadProducts(); }catch(e){ toast(e.message); } }
 async function deleteProduct(id){ if(!confirm('Hapus produk ini beserta variannya?')) return; try{ await api('/products/'+id,{method:'DELETE'}); _scrollAnchorSel = '#prod-'+id; loadProducts(); }catch(e){ toast(e.message); } }
+// Ronde 63: guard kirim ganda — prompt() itu sinkron, jadi dua tap
+// "+ Tambah Varian" yang berurutan hanya bisa bertemu di await api();
+// tanpa guard, tiap tap = 1 baris baru yang identik (kasus Netflix).
+// Tanpa toast sukses + koneksi lambat, Anggara mengira tambah gagal
+// lalu mengulang — sekarang ada toast + tap kedua ditolak selagi jalan.
+let _creatingVariant = false;
 async function newVariant(pid){
+  if(_creatingVariant) return toast('Tunggu, varian sedang ditambahkan…');
   const name = prompt('Nama varian (contoh: Private 30 Hari):'); if(!name) return;
   const price = Number(prompt('Harga jual (Rp, angka saja):','10000')); if(!price) return;
   const duration = prompt('Durasi (contoh: 30 hari):','30 hari')||'';
   const code = prompt('Kode varian (contoh: CC30HP — kosongkan untuk dibuat otomatis):','')||'';
-  try{ await api('/products/'+pid+'/variants',{method:'POST',body:JSON.stringify({name,code,price,duration,stock_type:'otomatis',delivery_template:'📧 Email: {{email}}\n🔑 Password: {{password}}'})}); _scrollAnchorSel = '#prod-'+pid; loadProducts(); }catch(e){ toast(e.message); }
+  _creatingVariant = true;
+  // Ronde 63: delivery_template varian default KOSONG (aturan Anggara
+  // 4 Des 14:03 WIB) — supaya ikut template produk/induk; JANGAN pre-fill
+  // template kredensial di sini (dulu '📧 Email… / 🔑 Password…' — itu
+  // yang membuat varian baru langsung terisi template otomatis, contoh
+  // Netflix id 44 yang tidak pernah diedit lagi sesudahnya).
+  try{ await api('/products/'+pid+'/variants',{method:'POST',body:JSON.stringify({name,code,price,duration,stock_type:'otomatis',delivery_template:''})}); toast('Varian ditambahkan.'); _scrollAnchorSel = '#prod-'+pid; loadProducts(); }catch(e){ toast(e.message); } finally { _creatingVariant = false; }
 }
 // Form Edit Varian (inline di blok varian — ganti prompt berantai).
 // Bisa ubah: nama, harga, durasi, kind, stock_type (otomatis/manual —
@@ -1180,59 +1193,64 @@ function editVariant(id){
   const prod = (window._products||[]).find(p=>(p.variants||[]).some(x=>x.id===id));
   const prodSpid = (prod && prod.supplier_product_id) ? String(prod.supplier_product_id) : '';
   const box = document.querySelector(`[data-vform="${id}"]`); if(!box) return;
+  // Ronde 63: tutup form edit varian LAIN yang masih terbuka — tanpa
+  // ini, dua form dengan field yang sama bisa terbuka bareng dan
+  // Simpan membaca field form yang salah (kasus Netflix: edit satu
+  // varian, varian lain ikut berubah jadi sama).
+  document.querySelectorAll('[data-vform]').forEach(b=>{ if(b!==box) b.innerHTML=''; });
   box.innerHTML = `
     <div class="card plain" style="box-shadow:none;margin-top:8px">
       <h3>Edit Varian — ${esc(v.name)}</h3>
       <div class="row">
-        <div><label>Nama varian</label><input id="vfName" value="${esc(v.name)}"></div>
-        <div id="vfPriceWrap"><label>Harga jual (Rp, angka saja)</label><input id="vfPrice" type="number" value="${v.price}"></div>
+        <div><label>Nama varian</label><input id="vfName-${v.id}" value="${esc(v.name)}"></div>
+        <div id="vfPriceWrap-${v.id}"><label>Harga jual (Rp, angka saja)</label><input id="vfPrice-${v.id}" type="number" value="${v.price}"></div>
       </div>
-      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfMarginAuto" ${Number(v.margin_auto||0)===1?'checked':''} onchange="vfMarginToggle()"> ⚡ Harga otomatis dari modal + margin (harga jual = harga modal supplier + margin; berubah sendiri tiap sync)</label>
-      <div id="vfMarginWrap" style="${Number(v.margin_auto||0)===1?'':'display:none'}">
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfMarginAuto-${v.id}" ${Number(v.margin_auto||0)===1?'checked':''} onchange="vfMarginToggle(${v.id})"> ⚡ Harga otomatis dari modal + margin (harga jual = harga modal supplier + margin; berubah sendiri tiap sync)</label>
+      <div id="vfMarginWrap-${v.id}" style="${Number(v.margin_auto||0)===1?'':'display:none'}">
         <label>Margin (Rp, nominal tetap — contoh: modal Rp4.000 + margin Rp1.000 = jual Rp5.000)</label>
-        <input id="vfMarginAmount" type="number" min="0" step="1" value="${v.margin_amount===null||v.margin_amount===undefined?'':Math.floor(Number(v.margin_amount))}" oninput="vfMarginPreview()">
-        <p class="muted" id="vfMarginPreview" style="font-size:12px;margin:4px 0 0"></p>
+        <input id="vfMarginAmount-${v.id}" type="number" min="0" step="1" value="${v.margin_amount===null||v.margin_amount===undefined?'':Math.floor(Number(v.margin_amount))}" oninput="vfMarginPreview(${v.id})">
+        <p class="muted" id="vfMarginPreview-${v.id}" style="font-size:12px;margin:4px 0 0"></p>
       </div>
       <div class="row">
-        <div><label>Durasi (contoh: 30 hari, 1 bulan)</label><input id="vfDuration" value="${esc(v.duration||'')}"></div>
-        <div><label>Kode varian</label><input id="vfCode" value="${esc(v.code||'')}"></div>
+        <div><label>Durasi (contoh: 30 hari, 1 bulan)</label><input id="vfDuration-${v.id}" value="${esc(v.duration||'')}"></div>
+        <div><label>Kode varian</label><input id="vfCode-${v.id}" value="${esc(v.code||'')}"></div>
       </div>
       <div class="row">
         <div><label>Kind (jenis varian)</label>
-          <select id="vfKind">${VARIANT_KINDS.map(x=>`<option value="${x}" ${(v.kind||'')===x?'selected':''}>${x||'(kosong)'}</option>`).join('')}</select></div>
+          <select id="vfKind-${v.id}">${VARIANT_KINDS.map(x=>`<option value="${x}" ${(v.kind||'')===x?'selected':''}>${x||'(kosong)'}</option>`).join('')}</select></div>
         <div><label>Stok (otomatis / manual) — per varian</label>
-          <select id="vfStockType">${VARIANT_STOCK_TYPES.map(x=>`<option value="${x}" ${v.stock_type===x?'selected':''}>${x}</option>`).join('')}</select></div>
+          <select id="vfStockType-${v.id}">${VARIANT_STOCK_TYPES.map(x=>`<option value="${x}" ${v.stock_type===x?'selected':''}>${x}</option>`).join('')}</select></div>
       </div>
       <label>Template pengiriman (pakai {{email}} {{password}} {{link}} {{time}} dst — kosongkan untuk pakai template produk/bawaan)</label>
-      <textarea id="vfTpl">${esc(v.delivery_template||'')}</textarea>
-      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfAfterDeliveryEnabled" ${Number(v.after_delivery_enabled||0)===1?'checked':''}> 📩 Kirim teks tambahan setelah pengiriman (bubble terpisah sesudah data akun/struk)</label>
+      <textarea id="vfTpl-${v.id}">${esc(v.delivery_template||'')}</textarea>
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfAfterDeliveryEnabled-${v.id}" ${Number(v.after_delivery_enabled||0)===1?'checked':''}> 📩 Kirim teks tambahan setelah pengiriman (bubble terpisah sesudah data akun/struk)</label>
       <label>Teks tambahan setelah pengiriman (pakai {{kode}} {{username}} {{password_panel}} {{panel_url}} {{email}} {{link}} {{ram}} {{egg}} {{expiry}} {{time}} — kosongkan untuk pakai teks default di tab Teks &amp; Menu)</label>
-      <textarea id="vfAfterDeliveryText" placeholder="Contoh:&#10;📸 Upload bukti login (SS) di sini ya Kak:&#10;https://blukutuk-store-ss-login.vercel.app/?order={{kode}}&#10;&#10;Jika ada masalah, hubungi admin ya Kak.">${esc(v.after_delivery_text||'')}</textarea>
+      <textarea id="vfAfterDeliveryText-${v.id}" placeholder="Contoh:&#10;📸 Upload bukti login (SS) di sini ya Kak:&#10;https://blukutuk-store-ss-login.vercel.app/?order={{kode}}&#10;&#10;Jika ada masalah, hubungi admin ya Kak.">${esc(v.after_delivery_text||'')}</textarea>
       <label>Link (untuk OTP — dipakai {{link}} di template kalau stok tidak punya link sendiri; kosongkan kalau tidak pakai)</label>
-      <input id="vfLink" value="${esc(v.link||'')}" placeholder="https://...">
+      <input id="vfLink-${v.id}" value="${esc(v.link||'')}" placeholder="https://...">
       <label>Supplier Product ID / Service ID (kosongkan = pakai ID produk — isi kalau varian ini terhubung ke produk supplier yang berbeda, mis. varian ChatGPT lain)</label>
-      <input id="vfSpid" value="${esc(v.supplier_product_id||'')}" placeholder="${esc(prodSpid)}">
+      <input id="vfSpid-${v.id}" value="${esc(v.supplier_product_id||'')}" placeholder="${esc(prodSpid)}">
       <label>Garansi (hari) — 0 = tanpa garansi (tidak tampil di pembeli)</label>
-      <input id="vfWarranty" type="number" min="0" step="1" value="${Math.max(0, Math.floor(Number(v.warranty_days||0)))}">
-      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfEnabled" ${v.enabled?'checked':''}> Aktif (tampil di katalog bot)</label>
-      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfRequireEmail" ${v.require_email?'checked':''}> 📧 Minta Email Pembeli (Kirim Email) — pembeli diminta emailnya sebelum lanjut (untuk produk invite dsb.)</label>
+      <input id="vfWarranty-${v.id}" type="number" min="0" step="1" value="${Math.max(0, Math.floor(Number(v.warranty_days||0)))}">
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfEnabled-${v.id}" ${v.enabled?'checked':''}> Aktif (tampil di katalog bot)</label>
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfRequireEmail-${v.id}" ${v.require_email?'checked':''}> 📧 Minta Email Pembeli (Kirim Email) — pembeli diminta emailnya sebelum lanjut (untuk produk invite dsb.)</label>
       <h3 style="margin-top:10px">📱 WhatsApp</h3>
       <label>Deskripsi WA (petunjuk: "ketik 1 untuk Beli…")</label>
-      <textarea id="vfDescWa">${esc(v.description_wa||'')}</textarea>
+      <textarea id="vfDescWa-${v.id}">${esc(v.description_wa||'')}</textarea>
       <label>Action word WA — kata yang diketik pembeli untuk memilih varian ini (kosongkan = pakai kode varian "${esc(v.code||'')}")</label>
-      <input id="vfActionWord" value="${esc(v.action_word||'')}" placeholder="${esc(v.code||'')}">
+      <input id="vfActionWord-${v.id}" value="${esc(v.action_word||'')}" placeholder="${esc(v.code||'')}">
       <h3 style="margin-top:10px">✈️ Telegram</h3>
       <label>Deskripsi TG (petunjuk: "ketuk tombol Beli…")</label>
-      <textarea id="vfDescTg">${esc(v.description_tg||'')}</textarea>
+      <textarea id="vfDescTg-${v.id}">${esc(v.description_tg||'')}</textarea>
       <label>Label tombol TG (kosongkan = pakai nama varian "${esc(v.name)}")</label>
-      <input id="vfLabelTg" value="${esc(v.label_tg||'')}" placeholder="${esc(v.name)}">
+      <input id="vfLabelTg-${v.id}" value="${esc(v.label_tg||'')}" placeholder="${esc(v.name)}">
       <div class="flex" style="margin-top:8px">
-        <button class="btn" onclick="saveVariantForm(${v.id})">💾 Simpan Varian</button>
+        <button class="btn" data-vfsave="${v.id}" onclick="saveVariantForm(${v.id})">💾 Simpan Varian</button>
         <button class="btn ghost" onclick="cancelVariantForm(${v.id})">Batal</button>
       </div>
     </div>`;
   window._vfCostPrice = Number(v.cost_price||0);
-  if (Number(v.margin_auto||0)===1) vfMarginPreview();
+  if (Number(v.margin_auto||0)===1) vfMarginPreview(v.id);
   box.scrollIntoView({ behavior:'smooth', block:'nearest' });
 }
 // Ronde 24: toggle margin otomatis — bila AKTIF, field harga jual tetap
@@ -1240,33 +1258,33 @@ function editVariant(id){
 // bila NONAKTIF, kembali ke harga jual tetap seperti biasa. Margin yang
 // sudah tersimpan TIDAK dihapus saat toggle dimatikan (bisa diaktifkan
 // lagi kapan saja tanpa isi ulang).
-function vfMarginToggle(){
-  const on = document.getElementById('vfMarginAuto').checked;
-  document.getElementById('vfPriceWrap').style.display = on ? 'none' : '';
-  document.getElementById('vfMarginWrap').style.display = on ? '' : 'none';
-  if(on) vfMarginPreview();
+function vfMarginToggle(id){
+  const on = document.getElementById('vfMarginAuto-'+id).checked;
+  document.getElementById('vfPriceWrap-'+id).style.display = on ? 'none' : '';
+  document.getElementById('vfMarginWrap-'+id).style.display = on ? '' : 'none';
+  if(on) vfMarginPreview(id);
 }
-function vfMarginPreview(){
-  const el = document.getElementById('vfMarginPreview'); if(!el) return;
+function vfMarginPreview(id){
+  const el = document.getElementById('vfMarginPreview-'+id); if(!el) return;
   const cost = Number(window._vfCostPrice||0);
-  const m = Number(document.getElementById('vfMarginAmount').value);
+  const m = Number(document.getElementById('vfMarginAmount-'+id).value);
   if(!cost || cost<=0){ el.textContent = 'Modal terakhir belum diketahui (sync dulu) — harga jual akan dihitung saat sync berikutnya.'; return; }
   if(isNaN(m) || m<0){ el.textContent = 'Isi margin (Rp, 0 ke atas).'; return; }
   el.textContent = 'Modal Rp'+cost.toLocaleString('id-ID')+' + margin Rp'+Math.floor(m).toLocaleString('id-ID')+' = jual Rp'+(cost+Math.floor(m)).toLocaleString('id-ID')+'.';
 }
 function cancelVariantForm(id){ const box = document.querySelector(`[data-vform="${id}"]`); if(box) box.innerHTML = ''; }
 async function saveVariantForm(id){
-  const name = document.getElementById('vfName').value.trim();
-  const price = Number(document.getElementById('vfPrice').value);
+  const name = document.getElementById('vfName-'+id).value.trim();
+  const price = Number(document.getElementById('vfPrice-'+id).value);
   if(!name) return toast('Nama varian wajib diisi.');
   if(isNaN(price) || price < 0) return toast('Harga jual harus angka (0 ke atas).');
   // Ronde 24: margin otomatis (nominal Rp). Bila toggle AKTIF, margin
   // wajib diisi; bila NONAKTIF, margin_amount tidak dikirim supaya nilai
   // yang tersimpan tetap ada (bisa diaktifkan lagi kapan saja).
-  const marginAuto = document.getElementById('vfMarginAuto').checked;
+  const marginAuto = document.getElementById('vfMarginAuto-'+id).checked;
   let marginAmount = null;
   if(marginAuto){
-    const mv = document.getElementById('vfMarginAmount').value;
+    const mv = document.getElementById('vfMarginAmount-'+id).value;
     if(mv === '' || mv === null) return toast('Isi margin (Rp) dulu, atau matikan "Harga otomatis".');
     marginAmount = Math.floor(Number(mv));
     if(isNaN(marginAmount) || marginAmount < 0) return toast('Margin (Rp) harus angka 0 ke atas.');
@@ -1276,25 +1294,30 @@ async function saveVariantForm(id){
     price,
     margin_auto: marginAuto,
     ...(marginAuto ? { margin_amount: marginAmount } : {}),
-    duration: document.getElementById('vfDuration').value.trim(),
-    code: document.getElementById('vfCode').value.trim(),
-    kind: document.getElementById('vfKind').value,
-    stock_type: document.getElementById('vfStockType').value,
-    delivery_template: document.getElementById('vfTpl').value,
-    link: document.getElementById('vfLink').value.trim(),
-    supplier_product_id: document.getElementById('vfSpid').value.trim(),
-    enabled: document.getElementById('vfEnabled').checked,
-    require_email: document.getElementById('vfRequireEmail').checked,
-    warranty_days: Math.max(0, Math.floor(Number(document.getElementById('vfWarranty').value)||0)),
+    duration: document.getElementById('vfDuration-'+id).value.trim(),
+    code: document.getElementById('vfCode-'+id).value.trim(),
+    kind: document.getElementById('vfKind-'+id).value,
+    stock_type: document.getElementById('vfStockType-'+id).value,
+    delivery_template: document.getElementById('vfTpl-'+id).value,
+    link: document.getElementById('vfLink-'+id).value.trim(),
+    supplier_product_id: document.getElementById('vfSpid-'+id).value.trim(),
+    enabled: document.getElementById('vfEnabled-'+id).checked,
+    require_email: document.getElementById('vfRequireEmail-'+id).checked,
+    warranty_days: Math.max(0, Math.floor(Number(document.getElementById('vfWarranty-'+id).value)||0)),
     // Ronde 48: teks tambahan setelah pengiriman (per varian).
-    after_delivery_enabled: document.getElementById('vfAfterDeliveryEnabled').checked,
-    after_delivery_text: document.getElementById('vfAfterDeliveryText').value,
-    description_wa: document.getElementById('vfDescWa').value,
-    action_word: document.getElementById('vfActionWord').value.trim(),
-    description_tg: document.getElementById('vfDescTg').value,
-    label_tg: document.getElementById('vfLabelTg').value.trim(),
+    after_delivery_enabled: document.getElementById('vfAfterDeliveryEnabled-'+id).checked,
+    after_delivery_text: document.getElementById('vfAfterDeliveryText-'+id).value,
+    description_wa: document.getElementById('vfDescWa-'+id).value,
+    action_word: document.getElementById('vfActionWord-'+id).value.trim(),
+    description_tg: document.getElementById('vfDescTg-'+id).value,
+    label_tg: document.getElementById('vfLabelTg-'+id).value.trim(),
   };
-  try{ await api('/variants/'+id,{method:'PUT',body:JSON.stringify(body)}); toast('Varian disimpan.'); _scrollAnchorSel = '#var-'+id; loadProducts(); }catch(e){ toast(e.message); }
+  // Ronde 63: kunci tombol Simpan selagi PUT berjalan — tap ganda
+  // di koneksi lambat tidak boleh mengirim PUT dua kali.
+  const _box = document.querySelector(`[data-vform="${id}"]`);
+  const _btn = _box ? _box.querySelector('[data-vfsave]') : null;
+  if(_btn){ _btn.disabled = true; _btn.textContent = '⏳ Menyimpan…'; }
+  try{ await api('/variants/'+id,{method:'PUT',body:JSON.stringify(body)}); toast('Varian disimpan.'); _scrollAnchorSel = '#var-'+id; loadProducts(); }catch(e){ toast(e.message); if(_btn){ _btn.disabled = false; _btn.textContent = '💾 Simpan Varian'; } }
 }
 async function toggleVariant(id,enabled){ try{ await api('/variants/'+id,{method:'PUT',body:JSON.stringify({enabled:!!enabled})}); _scrollAnchorSel = '#var-'+id; loadProducts(); }catch(e){ toast(e.message); } }
 // Database Stok per varian (varian otomatis & manual). Tabel dimuat saat
