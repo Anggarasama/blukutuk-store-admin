@@ -177,7 +177,7 @@
     </div>
   </div>
   <div class="card">
-    <div class="flex"><a class="btn sm ghost" href="admin.html#/products" style="text-decoration:none">← Kembali ke Produk</a><button class="btn sm ghost" id="varReloadBtn" onclick="reloadVariants()">↻ Muat ulang</button></div>
+    <div class="flex"><a class="btn sm ghost" href="admin.html#/products" style="text-decoration:none">← Kembali ke Produk</a><button class="btn sm ghost" id="varReloadBtn" onclick="reloadVariants()">↻ Muat ulang</button><span id="varCacheNote" class="muted" style="align-self:center"></span></div>
     <h2 id="varViewTitle">📋 Varian</h2>
     <p class="muted" id="varViewNote">Memuat…</p>
     <div id="variantsBox"><p class="muted">Memuat…</p></div>
@@ -280,6 +280,130 @@ function prodArmWatchdog(key, gen, stillLoading, onFire){
     onFire();
   }, prodWatchdogMs()), gen };
 }
+// ---------- RONDE 75: cache client-side localStorage (stale-while-revalidate) ----------
+// Keluhan Anggara (6 Des 05:50 WIB): daftar produk me-load ulang SETIAP
+// kali keluar page Varian, dan load varian cukup lama — dia minta hasil
+// load disimpan di penyimpanan browser/app. Bukti localStorage jalan di
+// WebView app-nya: token login (blukutuk_admin_token) sudah tersimpan di
+// localStorage origin yang sama dan bekerja.
+// Pola: bila cache ada -> render LANGSUNG dari cache (tanpa menunggu
+// fetch), lalu fetch fresh diam-diam di belakang layar dan perbarui view
+// saat data baru tiba. Bila tidak ada cache -> perilaku lama (spinner +
+// watchdog ronde 72). Cache lebih tua dari TTL tetap ditampilkan sebagai
+// fallback (dengan penanda waktu + "(mungkin basi)") — jangan tampilkan
+// spinner kosong bila ada cache. Cache > 24 jam dianggap tidak ada.
+// TTL: daftar produk 5 mnt, varian 3 mnt, ringkasan stok 2 mnt.
+// Yang di-cache HANYA data API mentah (GET): daftar produk
+// (?summary=1), varian satu produk, ringkasan stok satu produk.
+// TABEL stok (/variants/:id/stock) TIDAK PERNAH di-cache — barisnya
+// bisa dihapus admin dan berubah tiap ada pembelian; tabel selalu fresh.
+// Ketahanan: semua baca/tulis localStorage di-try/catch; cache rusak
+// (JSON invalid), kuota penuh, atau respons > ~200 KB -> abaikan cache
+// dan fetch seperti biasa, JANGAN pernah crash page. Bila kuota penuh,
+// semua entri blk_cache: dihapus (semuanya bisa di-fetch ulang) lalu
+// tulis dicoba sekali lagi.
+// Watchdog ronde 72: TIDAK dipasang di jalur cache (view sudah tampil
+// dari cache) — background fetch yang menggantung hanya jadi catatan
+// kecil "Gagal memperbarui". Watchdog error hanya bila TIDAK ADA
+// cache dan fetch menggantung (perilaku lama). Pengecualian: view Stok
+// tetap memasang watchdog untuk TABEL stok-nya (data fresh, bukan
+// cache) — bila tabel menggantung, error hanya di dalam tabel.
+// Invalidasi pasca-mutasi: edit/tambah/toggle varian, tambah/hapus
+// stok, edit/tambah/hapus produk -> hapus entri cache yang terdampak
+// (blkCacheDrop*) SEBELUM me-render ulang, supaya view berikutnya
+// fresh dari server. loadStockPage juga menambal angka stok varian itu
+// di cache varian (savedAt dipertahankan).
+// Pengecualian refresh latar: render sesudah simpan/toggle varian
+// (param noBg) TIDAK me-refresh latar — data baru saja dikonfirmasi
+// server lewat PUT (respons varian penuh), sekaligus menjaga hitungan
+// fetch + posisi scroll seperti perilaku lama.
+// DUPLIKASI (keputusan ronde 75, konsisten dengan ronde 73): blok ini
+// BYTE-IDENTIK di admin.html dan varian.html (bukan shared.js) — page
+// tetap self-contained, tidak ada file baru yang bisa tertahan cache
+// WebView atau ketinggalan di mirror Vercel. Harness membandingkan
+// blok ini di kedua file. Catatan: kedua page berbagi origin yang sama,
+// jadi cache yang ditulis varian.html dipakai admin.html dan sebaliknya.
+// BATAS JUJUR: data cache BISA basi beberapa menit (mis. buyer baru
+// saja beli -> stok berkurang, tapi cache masih angka lama). Mitigasi:
+// background refresh tiap masuk view + indikator waktu + tombol
+// "Muat ulang" (bypass cache) + invalidasi pasca-mutasi.
+const BLK_CACHE_PREFIX = 'blk_cache:';
+const BLK_CACHE_MAX_BYTES = 200 * 1024; // jangan cache respons > ~200 KB
+const BLK_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000; // cache > 24 jam = tidak ada
+const BLK_CACHE_TTL_MS = { products: 5 * 60 * 1000, variants: 3 * 60 * 1000, stock: 2 * 60 * 1000 };
+function blkCacheRead(key){
+  try{
+    const raw = localStorage.getItem(BLK_CACHE_PREFIX + key);
+    if(!raw) return null;
+    const e = JSON.parse(raw);
+    if(!e || typeof e !== 'object' || !('data' in e) || typeof e.savedAt !== 'number') return null;
+    const age = Date.now() - e.savedAt;
+    if(age > BLK_CACHE_MAX_AGE_MS || age < -60000) return null; // terlalu tua / jam perangkat aneh
+    return e;
+  }catch(err){ return null; }
+}
+function blkCachePrune(){
+  try{
+    const keys = [];
+    for(let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if(k && k.indexOf(BLK_CACHE_PREFIX) === 0) keys.push(k); }
+    for(const k of keys){ try{ localStorage.removeItem(k); }catch(e){} }
+  }catch(e){}
+}
+function blkCacheWrite(key, data, savedAt){
+  try{
+    const entry = { data: data, savedAt: (typeof savedAt === 'number' ? savedAt : Date.now()) };
+    const raw = JSON.stringify(entry);
+    if(raw.length > BLK_CACHE_MAX_BYTES) return false;
+    try{ localStorage.setItem(BLK_CACHE_PREFIX + key, raw); }
+    catch(e){ blkCachePrune(); try{ localStorage.setItem(BLK_CACHE_PREFIX + key, raw); }catch(e2){ return false; } }
+    return true;
+  }catch(e){ return false; }
+}
+function blkCacheDel(key){ try{ localStorage.removeItem(BLK_CACHE_PREFIX + key); }catch(e){} }
+function blkCacheDropProducts(){ blkCacheDel('/products?summary=1'); }
+function blkCacheDropVariants(pid){ blkCacheDel('/products/' + pid + '/variants'); }
+function blkCacheDropStockSummary(pid){ blkCacheDel('/products/' + pid + '/stock'); }
+// Hapus cache varian + ringkasan stok untuk produk pemilik varian ini.
+// Dipakai mutasi stok (tambah/hapus stok, stok manual): angka stok di
+// cache varian ikut berubah, jadi cache-nya harus gugur.
+function blkCacheDropForVariant(vid){
+  const prod = (window._products || []).find(p => (p.variants || []).some(x => x.id === vid));
+  const pid = prod ? prod.id : (window._stockPid || null);
+  if(pid){ blkCacheDropVariants(pid); blkCacheDropStockSummary(pid); }
+  return pid;
+}
+// Tambal angka stok satu varian di cache varian (dipakai loadStockPage:
+// angka display baru dari server lebih segar dari cache). savedAt
+// dipertahankan — umur cache tidak di-reset oleh tambalan ini.
+function blkCachePatchVariantStock(pid, vid, display){
+  try{
+    if(!pid) return;
+    const ce = blkCacheRead('/products/' + pid + '/variants');
+    if(!ce || !Array.isArray(ce.data)) return;
+    const v = ce.data.find(x => x.id === vid);
+    if(!v) return;
+    v.stock_available = display;
+    blkCacheWrite('/products/' + pid + '/variants', ce.data, ce.savedAt);
+  }catch(e){}
+}
+function blkCacheAgeLabel(savedAt){
+  const ms = Date.now() - savedAt;
+  if(ms < 60000) return 'baru saja';
+  const m = Math.floor(ms / 60000);
+  if(m < 60) return m + ' mnt lalu';
+  const h = Math.floor(m / 60);
+  if(h < 24) return h + ' jam lalu';
+  return Math.floor(h / 24) + ' hari lalu';
+}
+function blkCacheNoteText(savedAt, ttlMs){
+  const stale = (Date.now() - savedAt) > ttlMs;
+  return '🕐 Data ' + blkCacheAgeLabel(savedAt) + (stale ? ' (mungkin basi)' : '') + ' • diperbarui otomatis…';
+}
+function blkCacheFailText(savedAt){
+  return '⚠️ Gagal memperbarui — data ' + blkCacheAgeLabel(savedAt);
+}
+function setCacheNote(id, text){ try{ const el = document.getElementById(id); if(el) el.textContent = text; }catch(e){} }
+
 // Ronde 19: posisi scroll tetap di tempat saat daftar dibangun ulang.
 // Setiap render penuh (produk, grup/kategori Sosmed, link, tombol, teks,
 // pesanan, integrasi, stok) menghancurkan DOM lama — termasuk form edit
@@ -397,6 +521,7 @@ async function fetchProductVariants(pid){
   if(seq !== _prodVariantsFetchSeq) return full; // basi — ada fetch varian yang lebih baru
   const p = (window._products||[]).find(x=>x.id===pid);
   if(p){ p.variants = full; p._variantsFull = true; }
+  blkCacheWrite('/products/'+pid+'/variants', full); // Ronde 75: tulis cache varian
   return full;
 }
 // Penjaga (defense in depth): pastikan objek varian produk ini PENUH
@@ -429,7 +554,7 @@ async function newVariant(pid){
   // template kredensial di sini (dulu '📧 Email… / 🔑 Password…' — itu
   // yang membuat varian baru langsung terisi template otomatis, contoh
   // Netflix id 44 yang tidak pernah diedit lagi sesudahnya).
-  try{ const r = await api('/products/'+pid+'/variants',{method:'POST',body:JSON.stringify({name,code,price,duration,stock_type:'otomatis',delivery_template:''})}); toast('Varian ditambahkan.'); _scrollAnchorSel = '#var-'+(r&&r.id); const _sk = _takeScrollCapture(); await renderVariantsView(pid, true); _restoreScroll(_sk); }catch(e){ toast(e.message); } finally { _creatingVariant = false; }
+  try{ const r = await api('/products/'+pid+'/variants',{method:'POST',body:JSON.stringify({name,code,price,duration,stock_type:'otomatis',delivery_template:''})}); toast('Varian ditambahkan.'); blkCacheDropVariants(pid); blkCacheDropProducts(); _scrollAnchorSel = '#var-'+(r&&r.id); const _sk = _takeScrollCapture(); await renderVariantsView(pid, true); _restoreScroll(_sk); }catch(e){ toast(e.message); } finally { _creatingVariant = false; }
 }
 async function editVariant(id){
   let v = (window._products||[]).flatMap(p=>p.variants||[]).find(x=>x.id===id);
@@ -583,13 +708,15 @@ async function saveVariantForm(id){
   try{
     const r = await api('/variants/'+id,{method:'PUT',body:JSON.stringify(body)});
     const prod = (window._products||[]).find(p=>(p.variants||[]).some(x=>x.id===id));
+    if(prod){ blkCacheDropVariants(prod.id); blkCacheDropProducts(); } // Ronde 75: harga/nama varian berubah — cache varian + daftar gugur
     if(prod){
       const i = prod.variants.findIndex(x=>x.id===id);
       if(i>=0){ const old = prod.variants[i]; prod.variants[i] = Object.assign({}, old, r, { stock_available: old.stock_available, pool_key: old.pool_key, pool_stats: old.pool_stats, pool_label: old.pool_label, stock_guard: old.stock_guard }); }
+      blkCacheWrite('/products/'+prod.id+'/variants', prod.variants); // Ronde 75: patch hasil PUT sudah segar — tulis ulang cache varian
     }
     toast('Varian disimpan.');
     const _sk = _takeScrollCapture();
-    if(prod) await renderVariantsView(prod.id); else renderVariantsView(window._varPid, true);
+    if(prod) await renderVariantsView(prod.id, false, true); else renderVariantsView(window._varPid, true);
     _restoreScroll(_sk);
   }catch(e){ toast(e.message); if(_btn){ _btn.disabled = false; _btn.textContent = '💾 Simpan Varian'; } }
 }
@@ -598,10 +725,11 @@ async function toggleVariant(id,enabled){
   try{
     const r = await api('/variants/'+id,{method:'PUT',body:JSON.stringify({enabled:!!enabled})});
     const prod = (window._products||[]).find(p=>(p.variants||[]).some(x=>x.id===id));
-    if(prod){ const v = prod.variants.find(x=>x.id===id); if(v) v.enabled = r.enabled; }
+    if(prod){ blkCacheDropVariants(prod.id); blkCacheDropProducts(); } // Ronde 75: status varian berubah — cache varian + daftar gugur
+    if(prod){ const v = prod.variants.find(x=>x.id===id); if(v) v.enabled = r.enabled; blkCacheWrite('/products/'+prod.id+'/variants', prod.variants); } // Ronde 75: patch hasil PUT sudah segar — tulis ulang cache varian
     _scrollAnchorSel = '#var-'+id;
     const _sk = _takeScrollCapture();
-    if(prod) await renderVariantsView(prod.id); else renderVariantsView(window._varPid, true);
+    if(prod) await renderVariantsView(prod.id, false, true); else renderVariantsView(window._varPid, true);
     _restoreScroll(_sk);
   }catch(e){ toast(e.message); }
 }
@@ -628,6 +756,7 @@ function prodRoute(hash){ if(!hash) return; location.href = 'admin.html' + hash;
 function reloadVariants(){ if(window._varPid) renderVariantsView(window._varPid, true); }
 async function fetchProductsData(){
   const list = await apiGetTimeout('/products?summary=1');
+  blkCacheWrite('/products?summary=1', list); // Ronde 75: tulis cache daftar produk (dipakai juga admin.html — satu origin)
   window._products = list;
   return list;
 }
@@ -640,7 +769,26 @@ function saveTokenFromBanner(){
   toast('Token disimpan. Memuat ulang…');
   if(window._varPid) renderVariantsView(window._varPid, true);
 }
-async function renderVariantsView(pid, force){
+
+// Ronde 75: gambar view Varian (judul + baris) — dipakai jalur cache
+// (render instan) dan jalur normal (sesudah fetch). Isi SAMA PERSIS
+// seperti blok render lama di ujung renderVariantsView (judul, catatan,
+// tombol reload, baris via variantRowHtml, error + retry force).
+function paintVariantsView(p){
+  document.getElementById('varViewTitle').textContent = '📋 Varian — ' + p.name;
+  document.title = 'Varian — ' + p.name + ' · Blukutuk Admin';
+  document.getElementById('varViewNote').textContent = 'Varian produk ini saja. Tekan Edit untuk ubah varian, 📦 Stok untuk kelola stoknya di page sendiri.';
+  const _rb = document.getElementById('varReloadBtn'); if(_rb) _rb.setAttribute('onclick', 'renderVariantsView('+p.id+',true)');
+  const box = document.getElementById('variantsBox'); if(!box) return;
+  try{
+    const rows = (p.variants||[]).map(v=>variantRowHtml(p, v)).join('');
+    box.innerHTML = (rows || '<p class="muted">Belum ada varian.</p>') + `<div class="flex" style="margin-top:10px"><button class="btn sm" onclick="newVariant(${p.id})">+ Tambah Varian</button></div>`;
+  }catch(e){
+    box.innerHTML = '<div class="err">❌ Gagal menampilkan varian: '+esc(e.message)+'</div><div class="flex" style="margin-top:8px"><button class="btn" onclick="renderVariantsView('+p.id+',true)">↻ Coba lagi</button></div>';
+    toast('Gagal menampilkan varian: '+e.message);
+  }
+}
+async function renderVariantsView(pid, force, noBg){
   const box = document.getElementById('variantsBox'); if(!box) return;
   pid = Number(pid);
   if(!pid){
@@ -652,6 +800,48 @@ async function renderVariantsView(pid, force){
   // Watchdog menutup DUA fase load: daftar produk ringan (nama produk)
   // DAN varian penuh — box menampilkan '⏳ Memuat varian…' di keduanya.
   const gen = prodNextGen('variants');
+  // Ronde 75: cache dulu (kecuali force reload) — bila ada cache varian
+  // produk ini, render LANGSUNG dari cache + refresh diam-diam di
+  // belakang layar. Watchdog TIDAK dipasang di jalur ini (view sudah
+  // tampil); refresh yang menggantung hanya jadi catatan kecil. Bila
+  // daftar produk belum ada di memori, produk dicari dulu di cache
+  // daftar (page ini bisa dibuka langsung tanpa lewat admin.html).
+  if(!force){
+    let _p0 = (window._products||[]).find(x=>x.id===pid);
+    if(!_p0){
+      const _pe = blkCacheRead('/products?summary=1');
+      if(_pe && Array.isArray(_pe.data)){ const _cp = _pe.data.find(x=>x.id===pid); if(_cp){ window._products = _pe.data; _p0 = _cp; } }
+    }
+    if(_p0){
+      const _ce = blkCacheRead('/products/'+pid+'/variants');
+      if(_ce && Array.isArray(_ce.data)){
+        _p0.variants = _ce.data; _p0._variantsFull = true;
+        paintVariantsView(_p0);
+        // noBg: sesudah mutasi, JANGAN ubah catatan cache — teksnya
+        // menambah/menghapus satu baris di header -> anchor #var-<id>
+        // bergeser -> _restoreScroll menggeser scroll (harness72 OLD-N1).
+        // Catatan dibiarkan apa adanya (data yang tampil tetap segar,
+        // dikonfirmasi PUT); diperbarui lagi saat masuk view berikutnya.
+        if(!noBg) setCacheNote('varCacheNote', blkCacheNoteText(_ce.savedAt, BLK_CACHE_TTL_MS.variants));
+        // noBg: sesudah mutasi (save/toggle), data baru saja dikonfirmasi
+        // server lewat PUT — tidak perlu refresh latar (juga menjaga
+        // hitungan fetch + posisi scroll seperti perilaku lama).
+        if(!noBg){ (async()=>{
+          try{
+            await fetchProductsData(); // segarkan daftar (tulis cache produk)
+            await fetchProductVariants(pid); // tulis cache varian baru + update varian di memori
+            if(!prodGenIsCurrent('variants', gen)) return; // basi — percobaan baru sudah jalan
+            const _p1 = (window._products||[]).find(x=>x.id===pid);
+            if(_p1 && !document.querySelector('[data-vform] > *')){ setCacheNote('varCacheNote', ''); paintVariantsView(_p1); }
+          }catch(e){
+            if(!prodGenIsCurrent('variants', gen)) return;
+            setCacheNote('varCacheNote', blkCacheFailText(_ce.savedAt));
+          }
+        })(); }
+        return;
+      }
+    }
+  }
   const stillLoading = ()=>{ const b = document.getElementById('variantsBox'); return !!b && b.innerHTML.indexOf('⏳ Memuat varian') !== -1; };
   const fireWatchdog = ()=>{
     const b = document.getElementById('variantsBox'); if(!b) return;
@@ -704,13 +894,8 @@ async function renderVariantsView(pid, force){
   prodClearWatchdog('variants', gen);
   // Ronde 72: pemetaan baris dibungkus try/catch — gagal render tampil
   // error + retry (force refetch), bukan spinner selamanya.
-  try{
-    const rows = (p.variants||[]).map(v=>variantRowHtml(p, v)).join('');
-    box.innerHTML = (rows || '<p class="muted">Belum ada varian.</p>') + `<div class="flex" style="margin-top:10px"><button class="btn sm" onclick="newVariant(${p.id})">+ Tambah Varian</button></div>`;
-  }catch(e){
-    box.innerHTML = '<div class="err">❌ Gagal menampilkan varian: '+esc(e.message)+'</div><div class="flex" style="margin-top:8px"><button class="btn" onclick="renderVariantsView('+pid+',true)">↻ Coba lagi</button></div>';
-    toast('Gagal menampilkan varian: '+e.message);
-  }
+  // Ronde 75: render lewat paintVariantsView (dipakai juga jalur cache).
+  paintVariantsView(p);
 }
 // Boot: ?produk=<id> (+ ?channel=telegram opsional). Token kosong ->
 // kartu token (seperti admin.html) + pesan di box, jangan fetch.
