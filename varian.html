@@ -177,7 +177,7 @@
     </div>
   </div>
   <div class="card">
-    <div class="flex"><a class="btn sm ghost" href="admin.html#/products" style="text-decoration:none">← Kembali ke Produk</a><button class="btn sm ghost" id="varReloadBtn" onclick="reloadVariants()">↻ Muat ulang</button><span id="varCacheNote" class="muted" style="align-self:center"></span></div>
+    <div class="flex"><a class="btn sm ghost" id="backToProductsLink" href="admin.html#/products" style="text-decoration:none">← Kembali ke Produk</a><button class="btn sm ghost" id="varReloadBtn" onclick="reloadVariants()">↻ Muat ulang</button><span id="varCacheNote" class="muted" style="align-self:center"></span></div>
     <h2 id="varViewTitle">📋 Varian</h2>
     <p class="muted" id="varViewNote">Memuat…</p>
     <div id="variantsBox"><p class="muted">Memuat…</p></div>
@@ -752,7 +752,29 @@ async function toggleVariant(id,enabled){
 // Catatan: page ini TIDAK punya saklar channel WA/TG — baris varian
 // tampil dalam mode WhatsApp (default admin.html). ?channel=telegram
 // bisa dipakai bila suatu saat dibutuhkan.
-function prodRoute(hash){ if(!hash) return; location.href = 'admin.html' + hash; }
+// ---------- RONDE 77: link berversi ke admin.html (lapis kedua anti-cache) ----------
+// Cache HTTP WebView app Anggara menahan admin.html LAMA dan tidak
+// merevalidasi (insiden 6 Des 16:19 WIB: tap 📦 Stok -> admin.html lama
+// ter-cache -> blank). URL baru = file baru: query ?v=<versi> membuat
+// WebView menganggapnya URL berbeda sehingga memuat admin.html fresh,
+// walau header no-store (lapis pertama, server.js + vercel.json)
+// diabaikan wrapper. SATU-SATUNYA tempat versi didefinisikan adalah
+// ADMIN_PAGE_VERSION di bawah — naikkan (mis. 78) setiap kali admin.html
+// berubah lagi. Semua link ke admin.html di page ini (prodRoute, tombol
+// Kembali header, kotak error) memakai adminPageUrl() — jangan tulis
+// 'admin.html' + hash mentah di tempat lain. Hash routing admin.html
+// tidak terpengaruh query (location.hash tetap '#/products/...') dan
+// cache localStorage ronde 75 tidak rusak (key-nya path API, bukan URL
+// page). Batas jujur: query berversi tidak mengusir entri cache lama
+// yang SUDAH tersimpan — Anggara tetap perlu hapus cache app SEKALI
+// untuk memuat file baru ini; setelah itu file baru (no-store) tidak
+// disimpan lagi oleh WebView.
+const ADMIN_PAGE_VERSION = 77;
+function adminPageUrl(hash){ return 'admin.html?v=' + ADMIN_PAGE_VERSION + (hash || ''); }
+// Terapkan versi ke link statis "← Kembali ke Produk" di header (href
+// tanpa versi di HTML adalah fallback bila JS gagal — link tetap jalan).
+(function(){ const a = document.getElementById('backToProductsLink'); if(a) a.href = adminPageUrl('#/products'); })();
+function prodRoute(hash){ if(!hash) return; location.href = adminPageUrl(hash); }
 function reloadVariants(){ if(window._varPid) renderVariantsView(window._varPid, true); }
 async function fetchProductsData(){
   const list = await apiGetTimeout('/products?summary=1');
@@ -792,7 +814,7 @@ async function renderVariantsView(pid, force, noBg){
   const box = document.getElementById('variantsBox'); if(!box) return;
   pid = Number(pid);
   if(!pid){
-    box.innerHTML = '<div class="err">❌ Produk tidak valid — parameter ?produk= hilang atau bukan angka.</div><div class="flex" style="margin-top:8px"><a class="btn" href="admin.html#/products">← Kembali ke Produk</a></div>';
+    box.innerHTML = '<div class="err">❌ Produk tidak valid — parameter ?produk= hilang atau bukan angka.</div><div class="flex" style="margin-top:8px"><a class="btn" href="' + adminPageUrl('#/products') + '">← Kembali ke Produk</a></div>';
     return;
   }
   window._varPid = pid;
@@ -868,7 +890,7 @@ async function renderVariantsView(pid, force, noBg){
   if(!p){
     if(!prodGenIsCurrent('variants', gen)) return;
     prodClearWatchdog('variants', gen);
-    box.innerHTML = '<div class="err">❌ Produk #'+pid+' tidak ditemukan.</div><div class="flex" style="margin-top:8px"><a class="btn" href="admin.html#/products">← Kembali ke Produk</a></div>';
+    box.innerHTML = '<div class="err">❌ Produk #'+pid+' tidak ditemukan.</div><div class="flex" style="margin-top:8px"><a class="btn" href="' + adminPageUrl('#/products') + '">← Kembali ke Produk</a></div>';
     toast('Produk tidak ditemukan.');
     return;
   }
