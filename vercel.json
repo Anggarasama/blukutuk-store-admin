@@ -50,15 +50,15 @@
   "rewrites": [
     {
       "source": "/webhooks/:path*",
-      "destination": "http://node-michelle.jkt48node.id:3136/webhooks/:path*"
+      "destination": "http://167.99.229.51:2435/webhooks/:path*"
     },
     {
       "source": "/r/:path*",
-      "destination": "http://node-michelle.jkt48node.id:3136/r/:path*"
+      "destination": "http://167.99.229.51:2435/r/:path*"
     },
     {
       "source": "/api/:path*",
-      "destination": "http://node-michelle.jkt48node.id:3136/api/:path*"
+      "destination": "http://167.99.229.51:2435/api/:path*"
     }
   ]
 }
