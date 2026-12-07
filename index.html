@@ -3425,7 +3425,8 @@ function renderResellerDetail(d){
   const orders = d.orders || [];
   const botUser = r.bot_username ? ' <span class="muted">@'+esc(r.bot_username)+'</span>' : '';
   box.innerHTML = '<h3>👁️ Monitoring — '+esc(r.name||r.username||'')+' <span class="mono">@'+esc(r.username||'')+'</span></h3>'
-    + '<p class="muted">Status bot: '+resellerBotBadge(r)+botUser+' · Saldo wallet: <b>'+rupiah(r.wallet_balance)+'</b> · Order: <b>'+Number(r.orders_count||0)+'</b> · Total margin: <b>'+rupiah(r.total_margin)+'</b> · Akun: '+(Number(r.enabled)?'<span class="badge ok">Aktif</span>':'<span class="badge bad">Nonaktif</span>')+'</p>'
+    + '<p class="muted">Status bot: '+resellerBotBadge(r)+botUser+' · Saldo wallet: <b>'+rupiah(r.wallet_balance)+'</b> · Order: <b>'+Number(r.orders_count||0)+'</b> · Total margin: <b>'+rupiah(r.total_margin)+'</b> · Akun: '+(Number(r.enabled)?'<span class="badge ok">Aktif</span>':'<span class="badge bad">Nonaktif</span>')
+    + ' · 🔗 SS Login: '+(r.ss_login_url_mode==='custom' ? 'Custom — <span class="mono">'+esc(r.ss_login_url||'')+'</span>' : 'Default (Blukutuk)')+'</p>'
     + '<div class="flex" style="margin-bottom:8px"><button class="btn sm ghost" onclick="closeResellerDetail()">← Kembali ke Daftar</button><button class="btn sm ghost" onclick="openResellerDetail('+Number(r.id)+')">↻ Muat ulang</button></div>'
     + (orders.length
       ? '<table><tr><th>Kode Order</th><th>Produk</th><th>Varian</th><th>Total</th><th>Margin</th><th>Status</th><th>Tanggal</th><th>Kontak Buyer</th></tr>'+orders.map(o=>`<tr>
