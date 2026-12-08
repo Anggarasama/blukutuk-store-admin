@@ -532,6 +532,10 @@
       <p class="muted">Admin website ada di sini (bukan situs terpisah). Banner yang diaktifkan tampil di carousel website setelah wiring carousel selesai (ronde berikutnya). Akun buyer di bawah ini hanya bisa dilihat — v1 belum ada hapus/blokir.</p>
       <h3>🎠 Banner Website</h3>
       <div class="row">
+        <div><label>Upload gambar (PNG/JPG/WebP/GIF, maks 5 MB)</label><input id="wbFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><div class="muted" style="margin-top:4px">Pilih file dari HP — otomatis ter-upload ke server, URL-nya terisi sendiri di bawah. Disarankan di bawah 1 MB supaya carousel tetap cepat.</div></div>
+        <div><label>&nbsp;</label><div class="flex"><button class="btn" id="wbUploadBtn" onclick="uploadWebBannerFile()">⬆️ Upload Gambar</button></div><div id="wbUploadStatus" class="muted" style="margin-top:6px"></div></div>
+      </div>
+      <div class="row">
         <div><label>URL gambar banner (https:// atau path /...)</label><input id="wbImageUrl" placeholder="https://..." autocomplete="off" oninput="previewWebBannerImage()"></div>
         <div><label>Judul (opsional, maks 200 karakter)</label><input id="wbTitle" placeholder="Contoh: Promo Akhir Tahun" maxlength="200" autocomplete="off"></div>
       </div>
@@ -3503,10 +3507,51 @@ function renderResellerDetail(d){
 function gotoTab(name){ const b=document.querySelector('#tabs button[data-tab="'+name+'"]'); if(b) b.click(); }
 function loadWebsiteTab(){ loadWebBanners(); loadWebUsers(1); }
 function previewWebBannerImage(){ const inp=document.getElementById('wbImageUrl'); const img=document.getElementById('wbPreview'); if(!inp||!img) return; const v=inp.value.trim(); img.style.display = v ? '' : 'none'; if(v) img.src = v; }
+// Ronde 95: upload file banner langsung (tanpa paste URL). Batas 5 MB,
+// hanya PNG/JPG/WebP/GIF (server mengecek file magic). FormData dikirim
+// via fetch mentah — JANGAN pakai api()/headers() karena itu memaksa
+// Content-Type application/json (FormData butuh boundary dari browser).
+const MAX_BANNER_UPLOAD_BYTES = 5 * 1024 * 1024;
+async function uploadWebBannerFile(){
+  const errBox = document.getElementById('webBannerFormErr');
+  const showFormErr = (m)=>{ if(errBox){ errBox.style.display='block'; errBox.textContent = m; } };
+  if(errBox) errBox.style.display = 'none';
+  const status = document.getElementById('wbUploadStatus');
+  const fileInput = document.getElementById('wbFile');
+  const btn = document.getElementById('wbUploadBtn');
+  const file = fileInput && fileInput.files && fileInput.files[0];
+  if(!file){ showFormErr('Pilih file gambar dulu.'); return toast('Pilih file gambar dulu.'); }
+  if(!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type)){ showFormErr('File bukan gambar — pilih PNG, JPG, WebP, atau GIF.'); return toast('File bukan gambar — pilih PNG, JPG, WebP, atau GIF.'); }
+  if(file.size > MAX_BANNER_UPLOAD_BYTES){ showFormErr('Gambar terlalu besar — maks 5 MB.'); return toast('Gambar terlalu besar — maks 5 MB.'); }
+  if(file.size > 1024*1024 && status) status.textContent = 'Ukuran ' + (file.size/1024/1024).toFixed(1) + ' MB — di atas 1 MB, carousel bisa lebih lambat.';
+  if(btn) btn.disabled = true;
+  if(status) status.textContent = 'Meng-upload…';
+  try{
+    const fd = new FormData();
+    fd.append('file', file);
+    const h = {}; if(adminToken) h['x-admin-token'] = adminToken;
+    const res = await fetch(API + '/banners/upload', { method: 'POST', headers: h, body: fd });
+    const text = await res.text();
+    let data; try{ data = JSON.parse(text); }catch(e){ data = { error: text.slice(0, 200) }; }
+    if(res.status === 401) throw new Error('UNAUTHORIZED');
+    if(!res.ok) throw new Error(data.error || data.message || ('HTTP ' + res.status));
+    const url = data.image_url || '';
+    document.getElementById('wbImageUrl').value = url;
+    previewWebBannerImage();
+    if(status) status.textContent = 'Ter-upload: ' + (data.filename || '') + ' (' + Math.round((data.size || file.size) / 1024) + ' KB).';
+    toast('Gambar di-upload — URL terisi otomatis.');
+  }catch(e){
+    if(e.message === 'UNAUTHORIZED'){ showTokenBanner(); showFormErr('Isi Admin Token dulu (kotak kuning di atas).'); toast('Isi Admin Token dulu.'); }
+    else { showFormErr(e.message); toast(e.message); }
+    if(status) status.textContent = '';
+  }finally{ if(btn) btn.disabled = false; }
+}
 function resetWebBannerForm(){
   const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.value=v; };
   set('wbImageUrl',''); set('wbTitle',''); set('wbLinkUrl',''); set('wbSortOrder','');
   const en=document.getElementById('wbEnabled'); if(en) en.checked = true;
+  const fi=document.getElementById('wbFile'); if(fi) fi.value='';
+  const st=document.getElementById('wbUploadStatus'); if(st) st.textContent='';
   const img=document.getElementById('wbPreview'); if(img){ img.src=''; img.style.display='none'; }
   const err=document.getElementById('webBannerFormErr'); if(err) err.style.display='none';
   window._wbEditingId = null;
