@@ -372,7 +372,7 @@
         <li><b>Lollipop:</b> SMM (Perfect Panel API v2). Rate supplier per 1000; harga jual di panel adalah per 100. Produk yang dipublish masuk menu Kebutuhan Sosmed (kategori smm).</li>
         <li><b>BuzzerPanel:</b> SMM kedua (Perfect Panel API v2, https://buzzerpanel.id/api/v2). Sama seperti Lollipop — rate per 1000, harga jual per 100, publish ke kategori smm. API key diisi di tab Integrasi.</li>
         <li><b>BuyMail:</b> Gmail, modal contoh Rp4.800/akun, live-check 10–30 detik, refund maks 2 jam (screenshot HP). API terbuka setelah total deposit Rp100.000.</li>
-        <li><b>Fireflazz (Sumbu):</b> top-up game H2H — pesanan memotong <b>saldo Sumbu</b> (setoran pertama min Rp100.000, berikutnya min Rp50.000; sync katalog tidak butuh saldo). API: <span class="mono">https://sumbu.fireflazz.com/v1</span> — kosongkan isian Base URL di Integrasi bila masih berisi alamat lama. Callback pesanan: <span class="mono">/webhooks/sumbu</span> (pasang di panel Sumbu + isi Callback Secret).</li>
+        <li><b>Fireflazz (Sumbu):</b> top-up game H2H — pesanan memotong <b>saldo Sumbu</b> (setoran pertama min Rp100.000, berikutnya min Rp50.000; sync katalog tidak butuh saldo). API: <span class="mono">https://sumbu.fireflazz.com/v1</span> — kosongkan isian Base URL di Integrasi bila masih berisi alamat lama. Callback pesanan <span class="mono">/webhooks/sumbu</span> sudah tidak dipakai lagi sejak ronde 97 — status pesanan dicek langsung ke Sumbu via API.</li>
         <li><b>Pterodactyl:</b> jual panel, bot create user + server otomatis. Server habis masa aktif di-suspend (tidak dihapus).</li>
       </ul>
     </div>
