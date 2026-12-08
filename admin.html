@@ -1270,6 +1270,9 @@ function variantRowHtml(p, v){
           // Ronde 13: penanda varian yang meminta email pembeli.
           const emailLine = v.require_email
             ? `<p class="muted" style="font-size:12px;margin:2px 0 0">📧 Minta email pembeli (Kirim Email)</p>` : '';
+          // Ronde 94: penanda varian yang meminta Kode Refferal.
+          const referralLine = v.require_referral
+            ? `<p class="muted" style="font-size:12px;margin:2px 0 0">🔑 Minta Kode Refferal pembeli</p>` : '';
           // Ronde 20: penanda garansi per varian (hanya bila > 0 hari).
           const warrantyLine = Number(v.warranty_days||0) > 0
             ? `<p class="muted" style="font-size:12px;margin:2px 0 0">🛡️ Garansi: ${Math.floor(Number(v.warranty_days||0))} hari</p>` : '';
@@ -1294,6 +1297,7 @@ function variantRowHtml(p, v){
             <p class="muted" style="font-size:12px;margin:4px 0 0">${chLine}</p>
             ${spidLine}
             ${emailLine}
+            ${referralLine}
             ${warrantyLine}
             ${marginLine}
             ${afterDeliveryLine}
@@ -1870,6 +1874,7 @@ async function editVariant(id){
       <input id="vfWarranty-${v.id}" type="number" min="0" step="1" value="${Math.max(0, Math.floor(Number(v.warranty_days||0)))}">
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfEnabled-${v.id}" ${v.enabled?'checked':''}> Aktif (tampil di katalog bot)</label>
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfRequireEmail-${v.id}" ${v.require_email?'checked':''}> 📧 Minta Email Pembeli (Kirim Email) — pembeli diminta emailnya sebelum lanjut (untuk produk invite dsb.)</label>
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfRequireReferral-${v.id}" ${v.require_referral?'checked':''}> 🔑 Minta Kode Refferal — pembeli wajib isi Kode Refferal sebelum lanjut (untuk Recharge Muse dsb.)</label>
       <h3 style="margin-top:10px">📱 WhatsApp</h3>
       <label>Deskripsi WA (petunjuk: "ketik 1 untuk Beli…")</label>
       <textarea id="vfDescWa-${v.id}">${esc(v.description_wa||'')}</textarea>
@@ -1942,6 +1947,7 @@ async function saveVariantForm(id){
     supplier_product_id: document.getElementById('vfSpid-'+id).value.trim(),
     enabled: document.getElementById('vfEnabled-'+id).checked,
     require_email: document.getElementById('vfRequireEmail-'+id).checked,
+    require_referral: document.getElementById('vfRequireReferral-'+id).checked,
     warranty_days: Math.max(0, Math.floor(Number(document.getElementById('vfWarranty-'+id).value)||0)),
     // Ronde 48: teks tambahan setelah pengiriman (per varian).
     after_delivery_enabled: document.getElementById('vfAfterDeliveryEnabled-'+id).checked,
@@ -2108,7 +2114,7 @@ async function loadOrders(){
     try{
     document.getElementById('orders').innerHTML = list.length
       ? '<table><tr><th>Kode</th><th>Produk</th><th>Pembeli</th><th>Total</th><th>Status</th><th>Aksi</th></tr>'+list.map(o=>`<tr id="ord-${o.code}">
-        <td class="mono">${esc(o.code)}</td><td>${esc(o.product_name)} — ${esc(o.variant_name)}<br><span class="muted">${esc(o.channel)} · ${esc(o.supplier||'')}</span>${o.supplier_status?`<br><span class="muted">Status supplier: ${esc(o.supplier_status)}</span>`:''}${o.status==='completed'&&fmtNum(o.start_count)!==null?`<br><span class="muted">📊 Jumlah awal: ${esc(fmtNum(o.start_count))}</span>`:''}${o.buyer_email?`<br><span class="muted">📧 ${esc(o.buyer_email)}</span>`:''}${o.notes?`<br><span class="muted">📝 ${esc(o.notes)}</span>`:''}</td>
+        <td class="mono">${esc(o.code)}</td><td>${esc(o.product_name)} — ${esc(o.variant_name)}<br><span class="muted">${esc(o.channel)} · ${esc(o.supplier||'')}</span>${o.supplier_status?`<br><span class="muted">Status supplier: ${esc(o.supplier_status)}</span>`:''}${o.status==='completed'&&fmtNum(o.start_count)!==null?`<br><span class="muted">📊 Jumlah awal: ${esc(fmtNum(o.start_count))}</span>`:''}${o.buyer_email?`<br><span class="muted">📧 ${esc(o.buyer_email)}</span>`:''}${o.referral_code?`<br><span class="muted">🔑 Kode Refferal: ${esc(o.referral_code)}</span>`:''}${o.notes?`<br><span class="muted">📝 ${esc(o.notes)}</span>`:''}</td>
         <td>${esc(o.buyer_name||'')} <span class="muted">${esc(cleanContact(o.buyer_contact))}</span></td><td>${rupiah(o.total)}</td>
         <td><span class="badge">${esc(o.status)}</span></td>
         <td><button class="btn sm" onclick="orderDetail('${esc(o.code)}')">Detail</button>
@@ -2123,7 +2129,7 @@ async function loadOrders(){
 async function orderDetail(code){
   try{
     const o = await api('/orders/'+encodeURIComponent(code));
-    const note = prompt(`Pesanan ${o.code}\nStatus: ${o.status}\nProduk: ${o.product_name} — ${o.variant_name}\nPembeli: ${o.buyer_name||'-'} (${cleanContact(o.buyer_contact)||'-'})\nTotal: ${rupiah(o.total)}\nSupplier order: ${o.supplier_order_id||'-'}\nStatus supplier: ${o.supplier_status||'-'}${o.supplier_status_at?` (terakhir dicek ${String(o.supplier_status_at).slice(0,16).replace('T',' ')})`:''}${o.status==='completed'&&fmtNum(o.start_count)!==null?`\nJumlah awal: ${fmtNum(o.start_count)}`:''}\nEmail pembeli: ${o.buyer_email||'-'}\nCatatan pembeli: ${o.notes||'-'}${o.refunded_at?`\nRefund: sudah (${String(o.refunded_at).slice(0,16).replace('T',' ')})`:'\nRefund: belum'}${o.refund_confirm_pending_at?`\n⏳ Menunggu konfirmasi owner di Telegram (diminta ${String(o.refund_confirm_pending_at).slice(0,16).replace('T',' ')}) — ketik REFUND untuk proses langsung tanpa menunggu.` : ''}\n\nTulis catatan / ubah status? Kosongkan untuk batal.\nStatus baru (waiting_payment/paid/delivered/completed/complaint/cancelled) — ketik di bawah, atau ketik DELIVER:isi untuk tandai terkirim, atau ketik REFUND untuk kembalikan saldo ke dompet pembeli (SMM: proporsional dari status supplier terbaru).`, '');
+    const note = prompt(`Pesanan ${o.code}\nStatus: ${o.status}\nProduk: ${o.product_name} — ${o.variant_name}\nPembeli: ${o.buyer_name||'-'} (${cleanContact(o.buyer_contact)||'-'})\nTotal: ${rupiah(o.total)}\nSupplier order: ${o.supplier_order_id||'-'}\nStatus supplier: ${o.supplier_status||'-'}${o.supplier_status_at?` (terakhir dicek ${String(o.supplier_status_at).slice(0,16).replace('T',' ')})`:''}${o.status==='completed'&&fmtNum(o.start_count)!==null?`\nJumlah awal: ${fmtNum(o.start_count)}`:''}\nEmail pembeli: ${o.buyer_email||'-'}\nKode Refferal: ${o.referral_code||'-'}\nCatatan pembeli: ${o.notes||'-'}${o.refunded_at?`\nRefund: sudah (${String(o.refunded_at).slice(0,16).replace('T',' ')})`:'\nRefund: belum'}${o.refund_confirm_pending_at?`\n⏳ Menunggu konfirmasi owner di Telegram (diminta ${String(o.refund_confirm_pending_at).slice(0,16).replace('T',' ')}) — ketik REFUND untuk proses langsung tanpa menunggu.` : ''}\n\nTulis catatan / ubah status? Kosongkan untuk batal.\nStatus baru (waiting_payment/paid/delivered/completed/complaint/cancelled) — ketik di bawah, atau ketik DELIVER:isi untuk tandai terkirim, atau ketik REFUND untuk kembalikan saldo ke dompet pembeli (SMM: proporsional dari status supplier terbaru).`, '');
     if(note===null||!note) return;
     if(note.startsWith('DELIVER:')){
       await api('/orders/'+encodeURIComponent(code)+'/deliver',{method:'POST',body:JSON.stringify({delivered_item:note.slice(8)})});
