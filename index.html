@@ -1147,7 +1147,7 @@ function renderProductsList(){
   const maxPage = Math.max(1, Math.ceil(shown.length / PROD_PAGE_SIZE));
   window._prodPage = Math.min(page, maxPage);
   const visible = shown.slice(0, window._prodPage * PROD_PAGE_SIZE);
-    const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', ilinkin:'iLinkin', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Server Game' };
+    const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', ilinkin:'iLinkin', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Pterodactyl' };
     const SUPPLIER_ORDER = ['manual','fireflazz','buymail','lhie','lollipop','buzzerpanel','pterodactyl'];
     const groups = {};
     for(const p of visible){ const g = p.supplier||'manual'; (groups[g]=groups[g]||[]).push(p); }
@@ -2744,7 +2744,7 @@ async function deleteLink(id){
 // ---------- GRUP KATALOG (ronde 23) ----------
 // Grup katalog dibaca bot langsung dari database — tambah/edit/hapus/
 // aktifkan di sini, katalog langsung berubah tanpa restart bot.
-const GRUPKAT_CATS = { digital:'Digital — akun premium', panel:'Panel — server game', smm:'Sosmed — SMM', topup:'Top up Game' };
+const GRUPKAT_CATS = { digital:'Digital — akun premium', panel:'Panel — Pterodactyl', smm:'Sosmed — SMM', topup:'Top up Game' };
 async function loadGrupKatalog(){
   try{
     const list = await api('/catalog-groups');
@@ -2801,7 +2801,7 @@ function grupKatFormHtml(r){
       <label>Kategori produk di grup ini (minimal 1)</label>
       <div>${catBoxes}</div>
       <label>Deskripsi grup (dilihat pembeli di atas daftar produk halaman grup ini — kosongkan bila tidak perlu)</label>
-      <textarea id="gkDesc" rows="3" placeholder="Contoh: Panel server game — aktif 30 hari, dibuat otomatis setelah bayar.">${esc(v.description||'')}</textarea>
+      <textarea id="gkDesc" rows="3" placeholder="Contoh: Panel Pterodactyl — aktif 30 hari, dibuat otomatis setelah bayar.">${esc(v.description||'')}</textarea>
       <p class="muted" style="font-size:13px">Grup berisi Sosmed → membuka pemilih sub-grup SMM. Grup berisi Digital/Panel → membuka daftar aplikasi Premium App. Grup lain → membuka daftar produk langsung.</p>
       <div class="row">
         <div><label>Urutan tampil</label><input id="gkOrder" type="number" value="${Number(v.sort_order||0)}"></div>
