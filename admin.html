@@ -3170,6 +3170,13 @@ const INT_KEYS = [
   {key:'google_oauth_client_secret',label:'Google OAuth — Client Secret (website)',secret:true},
   {key:'google_oauth_redirect_uri',label:'Google OAuth — Redirect URI (kosong = public_url + /api/public/auth/google/callback)',secret:false},
   {key:'web_public_url',label:'URL publik website toko (mis. https://blukutukstore.biz.id)',secret:false},
+  // Ronde 96: reCAPTCHA v3 website (Google, bukan Cloudflare). Site Key
+  // publik (dikirim ke browser); Secret Key terenkripsi + masked.
+  // Keduanya diisi dari Google Cloud Console (buat key reCAPTCHA v3 baru,
+  // daftarkan domain blukutukstore.biz.id). Secret kosong = reCAPTCHA
+  // dilewati (fail-open) sampai diisi.
+  {key:'recaptcha_site_key',label:'reCAPTCHA v3 — Site Key (website, publik)',secret:false},
+  {key:'recaptcha_secret_key',label:'reCAPTCHA v3 — Secret Key (website)',secret:true},
   // Ronde 24: batas saldo menipis per supplier (Rp) — bot mengabari owner
   // bila saldo di bawah batas ini (maks 1 alert per supplier per 24 jam
   // selama masih di bawah batas; kosongkan = pakai default Rp100.000).
