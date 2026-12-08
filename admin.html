@@ -553,6 +553,16 @@
       <div id="webBanners"><p class="muted">Memuat…</p></div>
     </div>
     <div class="card">
+      <h3>❓ Bantuan Website</h3>
+      <p class="muted">URL tujuan tombol "Bantuan" di website (footer beranda + menu bawah drawer). Kosong = pakai halaman /bantuan bawaan (tombol Telegram + WhatsApp bot). Terisi = tombol Bantuan langsung membuka URL itu.</p>
+      <div class="row">
+        <div><label>URL Bantuan (https:// — kosong = halaman /bantuan default)</label><input id="wbHelpUrl" placeholder="https://..." autocomplete="off"></div>
+      </div>
+      <div id="webHelpStatus" class="muted" style="margin-top:4px">Memuat…</div>
+      <div id="webHelpFormErr" class="err" style="display:none"></div>
+      <div class="flex" style="margin-top:8px"><button class="btn" onclick="saveWebHelp()">💾 Simpan URL Bantuan</button> <button class="btn ghost" onclick="loadWebHelp()">↻ Muat ulang</button></div>
+    </div>
+    <div class="card">
       <h3>👥 Akun Buyer Website</h3>
       <p class="muted">Akun yang dibuat lewat login Google / daftar email di website. Klik baris untuk detail (metode login + akun Telegram/WhatsApp yang tertaut). Read-only — tidak ada hapus/blokir di v1.</p>
       <div class="flex"><input id="wuSearch" placeholder="Cari email / nama…" style="flex:1" onkeydown="if(event.key==='Enter') loadWebUsers(1)"><button class="btn" onclick="loadWebUsers(1)">🔍 Cari</button><button class="btn ghost" onclick="loadWebUsers(1)">↻ Muat ulang</button></div>
@@ -3513,7 +3523,7 @@ function renderResellerDetail(d){
 // Banner carousel website (CRUD /api/banners) + akun buyer website
 // (read-only /api/web-users). Semua lewat api() yang sama (x-admin-token).
 function gotoTab(name){ const b=document.querySelector('#tabs button[data-tab="'+name+'"]'); if(b) b.click(); }
-function loadWebsiteTab(){ loadWebBanners(); loadWebUsers(1); }
+function loadWebsiteTab(){ loadWebBanners(); loadWebUsers(1); loadWebHelp(); }
 function previewWebBannerImage(){ const inp=document.getElementById('wbImageUrl'); const img=document.getElementById('wbPreview'); if(!inp||!img) return; const v=inp.value.trim(); img.style.display = v ? '' : 'none'; if(v) img.src = v; }
 // Ronde 95: upload file banner langsung (tanpa paste URL). Batas 5 MB,
 // hanya PNG/JPG/WebP/GIF (server mengecek file magic). FormData dikirim
@@ -3576,6 +3586,34 @@ async function loadWebBanners(){
     window._webBanners = (d && d.banners) || [];
     renderWebBanners();
   }catch(e){ handleLoadError(e, 'webBanners'); }
+}
+// ---------- Tab Website — RONDE 102: URL Bantuan ----------
+// GET + PUT /api/website/help. Kosong = halaman /bantuan bawaan.
+function webHelpStatusText(v){ return v ? 'Aktif: tombol Bantuan → ' + v : 'Default: tombol Bantuan → halaman /bantuan bawaan (Telegram + WhatsApp bot).'; }
+async function loadWebHelp(){
+  const st = document.getElementById('webHelpStatus'); if(!st) return;
+  const errBox = document.getElementById('webHelpFormErr'); if(errBox) errBox.style.display = 'none';
+  try{
+    const d = await api('/website/help');
+    hideTokenBanner();
+    const inp = document.getElementById('wbHelpUrl'); if(inp) inp.value = (d && d.helpUrl) || '';
+    st.textContent = webHelpStatusText((d && d.helpUrl) || '');
+  }catch(e){ handleLoadError(e, 'webHelpStatus'); }
+}
+async function saveWebHelp(){
+  const errBox = document.getElementById('webHelpFormErr');
+  const showFormErr = (m)=>{ if(errBox){ errBox.style.display='block'; errBox.textContent = m; } };
+  if(errBox) errBox.style.display = 'none';
+  const inp = document.getElementById('wbHelpUrl');
+  const help_url = inp ? inp.value.trim() : '';
+  try{
+    const d = await api('/website/help', { method: 'PUT', body: JSON.stringify({ help_url }) });
+    const st = document.getElementById('webHelpStatus'); if(st) st.textContent = webHelpStatusText((d && d.helpUrl) || '');
+    toast('URL Bantuan disimpan.');
+  }catch(e){
+    if(e.message === 'UNAUTHORIZED'){ showTokenBanner(); showFormErr('Isi Admin Token dulu (kotak kuning di atas).'); toast('Isi Admin Token dulu.'); }
+    else { showFormErr(e.message); toast(e.message); }
+  }
 }
 function renderWebBanners(){
   const box = document.getElementById('webBanners'); if(!box) return;
