@@ -3104,6 +3104,16 @@ const INT_KEYS = [
   {key:'pterodactyl_default_location_id',label:'Pterodactyl Default Location ID',secret:false},
   {key:'shop_banner_url',label:'URL Banner Toko (dikirim tiap menu)',secret:false},
   {key:'public_url',label:'Public URL server bot (untuk webhook)',secret:false},
+  // Ronde 90: Login Google website (OAuth 2.0) + URL publik website.
+  // Client ID/Secret diisi dari Google Cloud Console (OAuth client, tipe
+  // Web) SETELAH domain website live; Redirect URI HARUS persis sama
+  // dengan yang didaftarkan di Cloud Console (kosong = public_url +
+  // /api/public/auth/google/callback). Secret TIDAK PERNAH ditampilkan
+  // utuh (server mengembalikan '********' bila terisi).
+  {key:'google_oauth_client_id',label:'Google OAuth — Client ID (website)',secret:false},
+  {key:'google_oauth_client_secret',label:'Google OAuth — Client Secret (website)',secret:true},
+  {key:'google_oauth_redirect_uri',label:'Google OAuth — Redirect URI (kosong = public_url + /api/public/auth/google/callback)',secret:false},
+  {key:'web_public_url',label:'URL publik website toko (mis. https://blukutukstore.biz.id)',secret:false},
   // Ronde 24: batas saldo menipis per supplier (Rp) — bot mengabari owner
   // bila saldo di bawah batas ini (maks 1 alert per supplier per 24 jam
   // selama masih di bawah batas; kosongkan = pakai default Rp100.000).
