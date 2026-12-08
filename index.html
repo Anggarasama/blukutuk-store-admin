@@ -544,6 +544,7 @@
         <div><label>Urutan (angka kecil = tampil duluan; kosong = paling bawah)</label><input id="wbSortOrder" placeholder="Contoh: 10" inputmode="numeric" autocomplete="off"></div>
       </div>
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="wbEnabled" checked> Aktif (tampil di carousel website)</label>
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="wbFreeform"> 🖼️ Bentuk bebas (tampilkan gambar utuh tanpa crop, tinggi maks sama seperti sekarang)</label>
       <img id="wbPreview" alt="" style="max-width:320px;max-height:140px;display:none;margin-top:8px;border:1px solid var(--border);border-radius:8px" onerror="this.style.display='none'">
       <div id="webBannerFormErr" class="err" style="display:none"></div>
       <div class="flex" style="margin-top:8px"><button class="btn" onclick="saveWebBanner()">💾 Tambah Banner</button> <button class="btn ghost" onclick="cancelWebBannerForm()">Batal</button></div>
@@ -3557,6 +3558,7 @@ function resetWebBannerForm(){
   const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.value=v; };
   set('wbImageUrl',''); set('wbTitle',''); set('wbLinkUrl',''); set('wbSortOrder','');
   const en=document.getElementById('wbEnabled'); if(en) en.checked = true;
+  const ff=document.getElementById('wbFreeform'); if(ff) ff.checked = false;
   const fi=document.getElementById('wbFile'); if(fi) fi.value='';
   const st=document.getElementById('wbUploadStatus'); if(st) st.textContent='';
   const img=document.getElementById('wbPreview'); if(img){ img.src=''; img.style.display='none'; }
@@ -3585,7 +3587,7 @@ function renderWebBanners(){
       <td><img src="${esc(b.image_url)}" alt="" style="max-width:160px;max-height:80px;border:1px solid var(--border);border-radius:8px" onerror="this.style.display='none'"></td>
       <td><b>${esc(b.title||'-')}</b>${link}</td>
       <td>${Number(b.sort_order||0)}</td>
-      <td>${Number(b.enabled) ? '<span class="badge ok">Aktif</span>' : '<span class="badge bad">Nonaktif</span>'}</td>
+      <td>${Number(b.enabled) ? '<span class="badge ok">Aktif</span>' : '<span class="badge bad">Nonaktif</span>'}${Number(b.freeform)===1 ? '<br><span class="muted" style="font-size:12px">🖼️ Bentuk bebas</span>' : ''}</td>
       <td><button class="btn sm" onclick="moveWebBanner(${Number(b.id)},-1)" ${i<=0?'disabled':''} title="Pindah ke atas">⬆️</button><button class="btn sm" onclick="moveWebBanner(${Number(b.id)},1)" ${i>=list.length-1?'disabled':''} title="Pindah ke bawah">⬇️</button> <button class="btn sm" onclick="editWebBanner(${Number(b.id)})">✏️ Edit</button> <button class="btn sm ghost" onclick="toggleWebBanner(${Number(b.id)})">${Number(b.enabled)?'⏸️ Nonaktifkan':'▶️ Aktifkan'}</button> <button class="btn sm danger" onclick="deleteWebBanner(${Number(b.id)})">🗑️ Hapus</button></td></tr>`;
   }).join('')+'</table>';
 }
@@ -3598,9 +3600,10 @@ async function saveWebBanner(){
   const link_url = document.getElementById('wbLinkUrl').value.trim();
   const sortRaw = document.getElementById('wbSortOrder').value.trim();
   const enabled = document.getElementById('wbEnabled').checked;
+  const freeform = document.getElementById('wbFreeform').checked;
   if(!image_url){ showFormErr('URL gambar banner wajib diisi.'); return toast('URL gambar banner wajib diisi.'); }
   if(title.length > 200){ showFormErr('Judul maksimal 200 karakter.'); return toast('Judul maksimal 200 karakter.'); }
-  const body = { image_url, title, link_url, enabled };
+  const body = { image_url, title, link_url, enabled, freeform };
   if(sortRaw !== ''){ const n = Number(sortRaw); if(!Number.isInteger(n)){ showFormErr('Urutan harus bilangan bulat.'); return toast('Urutan harus bilangan bulat.'); } body.sort_order = n; }
   try{
     if(window._wbEditingId){
@@ -3619,6 +3622,7 @@ function editWebBanner(id){
   const set=(el,v)=>{ const n=document.getElementById(el); if(n) n.value=v; };
   set('wbImageUrl', b.image_url||''); set('wbTitle', b.title||''); set('wbLinkUrl', b.link_url||''); set('wbSortOrder', String(b.sort_order||0));
   const en=document.getElementById('wbEnabled'); if(en) en.checked = Number(b.enabled)===1;
+  const ff=document.getElementById('wbFreeform'); if(ff) ff.checked = Number(b.freeform)===1;
   previewWebBannerImage();
   window._wbEditingId = Number(id);
   const btn=document.querySelector('#tab-website button[onclick="saveWebBanner()"]');
