@@ -3675,10 +3675,11 @@ function renderWebUsers(){
   const prev = document.getElementById('wuPrevBtn'); if(prev) prev.disabled = window._wuPage <= 1;
   const next = document.getElementById('wuNextBtn'); if(next) next.disabled = window._wuPage >= totalPages;
   if(!list.length){ box.innerHTML = '<p class="muted">Belum ada akun buyer website — akun muncul setelah pembeli login Google / daftar email di website.</p>'; return; }
-  box.innerHTML = '<table><tr><th>Nama</th><th>Email</th><th>Login</th><th>Telegram</th><th>WhatsApp</th><th>Dibuat</th><th>Aksi</th></tr>'+list.map(u=>{
+  box.innerHTML = '<table><tr><th>Nama</th><th>Email</th><th>Telepon</th><th>Login</th><th>Telegram</th><th>WhatsApp</th><th>Dibuat</th><th>Aksi</th></tr>'+list.map(u=>{
     return `<tr id="wu-${Number(u.id)}">
       <td>${esc(u.name||'-')}</td>
       <td><span class="mono">${esc(u.email||'')}</span></td>
+      <td>${u.phone ? esc((u.countryCode||'')+' '+u.phone) : '<span class="muted">—</span>'}</td>
       <td>${esc(webUserMethods(u))}</td>
       <td>${u.telegramLinked ? '✅ @'+esc(u.telegramUsername||'') : '<span class="muted">—</span>'}</td>
       <td>${u.whatsappLinked ? '✅' : '<span class="muted">—</span>'}</td>
@@ -3698,6 +3699,7 @@ async function showWebUserDetail(id){
       + '<tr><th>ID</th><td class="mono">'+Number(u.id)+'</td></tr>'
       + '<tr><th>Email</th><td class="mono">'+esc(u.email||'')+'</td></tr>'
       + '<tr><th>Nama</th><td>'+esc(u.name||'-')+'</td></tr>'
+      + '<tr><th>Telepon</th><td>'+(u.phone ? esc((u.countryCode||'')+' '+u.phone) : 'Belum diisi')+'</td></tr>'
       + (u.avatarUrl ? '<tr><th>Avatar</th><td><img src="'+esc(u.avatarUrl)+'" alt="" style="max-width:64px;max-height:64px;border-radius:50%" onerror="this.style.display=\'none\'"></td></tr>' : '')
       + '<tr><th>Login</th><td>'+esc(webUserMethods(u))+'</td></tr>'
       + '<tr><th>Telegram</th><td>'+(u.telegramLinked ? '✅ @'+esc(u.telegramUsername||'') : 'Belum ditautkan')+'</td></tr>'
