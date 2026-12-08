@@ -191,6 +191,7 @@
   <button data-tab="grupkatalog">📁 Grup Katalog</button>
   <button data-tab="link">🔗 Link</button>
   <button data-tab="reseller">🤝 Reseller</button>
+  <button data-tab="website">🌐 Website</button>
 </nav>
 <main>
   <!-- Banner token: muncul kalau API menolak (401) — token belum diisi / salah -->
@@ -522,6 +523,42 @@
       <div class="flex"><button class="btn ghost" onclick="loadResellers()">↻ Muat ulang</button></div>
       <div id="resellers"><p class="muted">Memuat…</p></div>
       <div id="resellerDetail"></div>
+    </div>
+  </section>
+  <!-- WEBSITE — RONDE 92 -->
+  <section id="tab-website">
+    <div class="card">
+      <h2><span class="dot" style="background:linear-gradient(135deg,#0e7490,#06b6d4)"></span>🌐 Website — blukutukstore.biz.id</h2>
+      <p class="muted">Admin website ada di sini (bukan situs terpisah). Banner yang diaktifkan tampil di carousel website setelah wiring carousel selesai (ronde berikutnya). Akun buyer di bawah ini hanya bisa dilihat — v1 belum ada hapus/blokir.</p>
+      <h3>🎠 Banner Website</h3>
+      <div class="row">
+        <div><label>URL gambar banner (https:// atau path /...)</label><input id="wbImageUrl" placeholder="https://..." autocomplete="off" oninput="previewWebBannerImage()"></div>
+        <div><label>Judul (opsional, maks 200 karakter)</label><input id="wbTitle" placeholder="Contoh: Promo Akhir Tahun" maxlength="200" autocomplete="off"></div>
+      </div>
+      <div class="row">
+        <div><label>Link tujuan (opsional, https:// — kosong = banner tanpa tautan)</label><input id="wbLinkUrl" placeholder="https://..." autocomplete="off"></div>
+        <div><label>Urutan (angka kecil = tampil duluan; kosong = paling bawah)</label><input id="wbSortOrder" placeholder="Contoh: 10" inputmode="numeric" autocomplete="off"></div>
+      </div>
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="wbEnabled" checked> Aktif (tampil di carousel website)</label>
+      <img id="wbPreview" alt="" style="max-width:320px;max-height:140px;display:none;margin-top:8px;border:1px solid var(--border);border-radius:8px" onerror="this.style.display='none'">
+      <div id="webBannerFormErr" class="err" style="display:none"></div>
+      <div class="flex" style="margin-top:8px"><button class="btn" onclick="saveWebBanner()">💾 Tambah Banner</button> <button class="btn ghost" onclick="cancelWebBannerForm()">Batal</button></div>
+      <h3>Daftar Banner</h3>
+      <div class="flex"><button class="btn ghost" onclick="loadWebBanners()">↻ Muat ulang</button></div>
+      <div id="webBanners"><p class="muted">Memuat…</p></div>
+    </div>
+    <div class="card">
+      <h3>👥 Akun Buyer Website</h3>
+      <p class="muted">Akun yang dibuat lewat login Google / daftar email di website. Klik baris untuk detail (metode login + akun Telegram/WhatsApp yang tertaut). Read-only — tidak ada hapus/blokir di v1.</p>
+      <div class="flex"><input id="wuSearch" placeholder="Cari email / nama…" style="flex:1" onkeydown="if(event.key==='Enter') loadWebUsers(1)"><button class="btn" onclick="loadWebUsers(1)">🔍 Cari</button><button class="btn ghost" onclick="loadWebUsers(1)">↻ Muat ulang</button></div>
+      <div id="webUsers"><p class="muted">Memuat…</p></div>
+      <div class="flex" style="margin-top:8px"><button class="btn sm ghost" id="wuPrevBtn" onclick="loadWebUsers(window._wuPage-1)">⬅️ Sebelumnya</button><span class="muted" id="wuPageInfo"></span><button class="btn sm ghost" id="wuNextBtn" onclick="loadWebUsers(window._wuPage+1)">Berikutnya ➡️</button></div>
+      <div id="webUserDetail"></div>
+    </div>
+    <div class="card">
+      <h3>🖼️ Gambar / Logo Produk</h3>
+      <p class="muted">Ganti gambar tiap produk di tab <b>Produk</b> → tombol <b>Edit</b> → field <b>"Gambar / logo produk"</b> (URL https:// atau path /...), dengan preview gambar. Gambar yang sudah diisi tampil sebagai thumbnail kecil di daftar produk.</p>
+      <div class="flex"><button class="btn ghost" onclick="gotoTab('produk')">🛍️ Buka Tab Produk</button></div>
     </div>
   </section>
 </main>
@@ -868,6 +905,7 @@ document.querySelectorAll('#tabs button').forEach(b=>{
     if(b.dataset.tab==='grupkatalog') loadGrupKatalog();
     if(b.dataset.tab==='link') loadLinks();
     if(b.dataset.tab==='reseller') loadResellers();
+    if(b.dataset.tab==='website') loadWebsiteTab();
   };
 });
 // Dashboard
@@ -1138,6 +1176,7 @@ function renderProductsList(){
         <button class="btn sm ghost" onclick="editProduct(${p.id})">Edit</button>
         <button class="btn sm danger" onclick="deleteProduct(${p.id})">Hapus</button></div>
         ${keyWarn}
+        ${p.image_url?`<p><img src="${esc(p.image_url)}" alt="" style="max-width:120px;max-height:80px;border:1px solid var(--border);border-radius:8px" onerror="this.style.display='none'"></p>`:''}
         ${desc?`<p class="muted">${channel==='telegram'?'✈️ Deskripsi Telegram':'📱 Deskripsi WhatsApp'}: ${esc(desc)}</p>`:''}
         <details><summary style="font-size:12px;color:var(--muted)">📝 Template pengiriman produk (dipakai kalau varian tidak punya template sendiri)</summary>
           <textarea data-ptpl="${p.id}" placeholder="Contoh:&#10;📧 Email: {{email}}&#10;🔑 Password: {{password}}">${esc(p.delivery_template||'')}</textarea>
@@ -1629,6 +1668,9 @@ function editProduct(id){
       <input id="pfSpid" value="${esc(p.supplier_product_id||'')}">
       <label>Link (untuk OTP — dipakai {{link}} di template kalau stok tidak punya link sendiri; kosongkan kalau tidak pakai)</label>
       <input id="pfLink" value="${esc(p.link||'')}" placeholder="https://...">
+      <label>Gambar / logo produk (URL https:// atau path /... — tampil di website; kosongkan untuk hapus)</label>
+      <input id="pfImageUrl" value="${esc(p.image_url||'')}" placeholder="https://..." oninput="previewPfImage()">
+      <img id="pfImagePreview" src="${esc(p.image_url||'')}" alt="" style="max-width:160px;max-height:120px;display:${p.image_url?'':'none'};margin-top:6px;border:1px solid var(--border);border-radius:8px" onerror="this.style.display='none'">
       <div class="row">
         <div><label>Kategori (grup di Katalog)</label>
           <select id="pfCat" onchange="onPfCatChanged()">
@@ -1662,6 +1704,8 @@ function editProduct(id){
   initPfSmm(p);
 }
 function cancelProductForm(id){ const box = document.querySelector(`[data-pform="${id}"]`); if(box) box.innerHTML = ''; }
+// Ronde 92: preview gambar/logo produk di form Edit (langsung ikut ketikan).
+function previewPfImage(){ const inp=document.getElementById('pfImageUrl'); const img=document.getElementById('pfImagePreview'); if(!inp||!img) return; const v=inp.value.trim(); img.style.display = v ? '' : 'none'; if(v) img.src = v; }
 async function saveProductForm(id){
   const name = document.getElementById('pfName').value.trim();
   if(!name) return toast('Nama produk wajib diisi.');
@@ -1675,6 +1719,8 @@ async function saveProductForm(id){
     supplier: document.getElementById('pfSupplier').value,
     supplier_product_id: document.getElementById('pfSpid').value.trim(),
     link: document.getElementById('pfLink').value.trim(),
+    // Ronde 92: gambar/logo produk website — '' = hapus (server: null).
+    image_url: document.getElementById('pfImageUrl').value.trim(),
     category: document.getElementById('pfCat').value,
     note_required: document.getElementById('pfNoteReq').checked,
     enabled: document.getElementById('pfEnabled').checked,
@@ -3445,6 +3491,166 @@ function renderResellerDetail(d){
         <td>${esc(o.created_at||'')}</td><td>${esc(cleanContact(o.buyer_contact)||'-')}</td></tr>`).join('')+'</table>'
       : '<p class="muted">Reseller ini belum punya order.</p>');
 }
+  // ---------- Tab Website — RONDE 92 ----------
+// Banner carousel website (CRUD /api/banners) + akun buyer website
+// (read-only /api/web-users). Semua lewat api() yang sama (x-admin-token).
+function gotoTab(name){ const b=document.querySelector('#tabs button[data-tab="'+name+'"]'); if(b) b.click(); }
+function loadWebsiteTab(){ loadWebBanners(); loadWebUsers(1); }
+function previewWebBannerImage(){ const inp=document.getElementById('wbImageUrl'); const img=document.getElementById('wbPreview'); if(!inp||!img) return; const v=inp.value.trim(); img.style.display = v ? '' : 'none'; if(v) img.src = v; }
+function resetWebBannerForm(){
+  const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.value=v; };
+  set('wbImageUrl',''); set('wbTitle',''); set('wbLinkUrl',''); set('wbSortOrder','');
+  const en=document.getElementById('wbEnabled'); if(en) en.checked = true;
+  const img=document.getElementById('wbPreview'); if(img){ img.src=''; img.style.display='none'; }
+  const err=document.getElementById('webBannerFormErr'); if(err) err.style.display='none';
+  window._wbEditingId = null;
+  const btn=document.querySelector('#tab-website button[onclick="saveWebBanner()"]');
+  if(btn) btn.textContent = '💾 Tambah Banner';
+}
+function cancelWebBannerForm(){ resetWebBannerForm(); }
+async function loadWebBanners(){
+  const box = document.getElementById('webBanners'); if(!box) return;
+  try{
+    const d = await api('/banners');
+    hideTokenBanner();
+    window._webBanners = (d && d.banners) || [];
+    renderWebBanners();
+  }catch(e){ handleLoadError(e, 'webBanners'); }
+}
+function renderWebBanners(){
+  const box = document.getElementById('webBanners'); if(!box) return;
+  const list = window._webBanners || [];
+  if(!list.length){ box.innerHTML = '<p class="muted">Belum ada banner — tambah banner pertama di form di atas.</p>'; return; }
+  box.innerHTML = '<table><tr><th>Gambar</th><th>Judul / Link</th><th>Urutan</th><th>Status</th><th>Aksi</th></tr>'+list.map((b,i)=>{
+    const link = b.link_url ? `<br><a href="${esc(b.link_url)}" target="_blank" rel="noopener noreferrer" class="mono">${esc(b.link_url)}</a>` : '<br><span class="muted">tanpa tautan</span>';
+    return `<tr id="wb-${Number(b.id)}">
+      <td><img src="${esc(b.image_url)}" alt="" style="max-width:160px;max-height:80px;border:1px solid var(--border);border-radius:8px" onerror="this.style.display='none'"></td>
+      <td><b>${esc(b.title||'-')}</b>${link}</td>
+      <td>${Number(b.sort_order||0)}</td>
+      <td>${Number(b.enabled) ? '<span class="badge ok">Aktif</span>' : '<span class="badge bad">Nonaktif</span>'}</td>
+      <td><button class="btn sm" onclick="moveWebBanner(${Number(b.id)},-1)" ${i<=0?'disabled':''} title="Pindah ke atas">⬆️</button><button class="btn sm" onclick="moveWebBanner(${Number(b.id)},1)" ${i>=list.length-1?'disabled':''} title="Pindah ke bawah">⬇️</button> <button class="btn sm" onclick="editWebBanner(${Number(b.id)})">✏️ Edit</button> <button class="btn sm ghost" onclick="toggleWebBanner(${Number(b.id)})">${Number(b.enabled)?'⏸️ Nonaktifkan':'▶️ Aktifkan'}</button> <button class="btn sm danger" onclick="deleteWebBanner(${Number(b.id)})">🗑️ Hapus</button></td></tr>`;
+  }).join('')+'</table>';
+}
+async function saveWebBanner(){
+  const errBox = document.getElementById('webBannerFormErr');
+  const showFormErr = (m)=>{ if(errBox){ errBox.style.display='block'; errBox.textContent = m; } };
+  if(errBox) errBox.style.display = 'none';
+  const image_url = document.getElementById('wbImageUrl').value.trim();
+  const title = document.getElementById('wbTitle').value.trim();
+  const link_url = document.getElementById('wbLinkUrl').value.trim();
+  const sortRaw = document.getElementById('wbSortOrder').value.trim();
+  const enabled = document.getElementById('wbEnabled').checked;
+  if(!image_url){ showFormErr('URL gambar banner wajib diisi.'); return toast('URL gambar banner wajib diisi.'); }
+  if(title.length > 200){ showFormErr('Judul maksimal 200 karakter.'); return toast('Judul maksimal 200 karakter.'); }
+  const body = { image_url, title, link_url, enabled };
+  if(sortRaw !== ''){ const n = Number(sortRaw); if(!Number.isInteger(n)){ showFormErr('Urutan harus bilangan bulat.'); return toast('Urutan harus bilangan bulat.'); } body.sort_order = n; }
+  try{
+    if(window._wbEditingId){
+      await api('/banners/'+window._wbEditingId,{method:'PUT',body:JSON.stringify(body)});
+      toast('Banner diperbarui.');
+    } else {
+      await api('/banners',{method:'POST',body:JSON.stringify(body)});
+      toast('Banner ditambahkan.');
+    }
+    resetWebBannerForm();
+    loadWebBanners();
+  }catch(e){ showFormErr(e.message); toast(e.message); }
+}
+function editWebBanner(id){
+  const b = (window._webBanners||[]).find(x=>Number(x.id)===Number(id)); if(!b) return;
+  const set=(el,v)=>{ const n=document.getElementById(el); if(n) n.value=v; };
+  set('wbImageUrl', b.image_url||''); set('wbTitle', b.title||''); set('wbLinkUrl', b.link_url||''); set('wbSortOrder', String(b.sort_order||0));
+  const en=document.getElementById('wbEnabled'); if(en) en.checked = Number(b.enabled)===1;
+  previewWebBannerImage();
+  window._wbEditingId = Number(id);
+  const btn=document.querySelector('#tab-website button[onclick="saveWebBanner()"]');
+  if(btn) btn.textContent = '💾 Simpan Perubahan';
+  const err=document.getElementById('webBannerFormErr'); if(err) err.style.display='none';
+  document.getElementById('wbImageUrl').scrollIntoView({block:'nearest'});
+}
+async function toggleWebBanner(id){
+  const b = (window._webBanners||[]).find(x=>Number(x.id)===Number(id)); if(!b) return;
+  const next = Number(b.enabled) ? 0 : 1;
+  try{ await api('/banners/'+id,{method:'PUT',body:JSON.stringify({enabled: next})}); toast(next ? 'Banner diaktifkan.' : 'Banner dinonaktifkan.'); loadWebBanners(); }catch(e){ toast(e.message); }
+}
+async function deleteWebBanner(id){
+  const b = (window._webBanners||[]).find(x=>Number(x.id)===Number(id)); if(!b) return;
+  if(!confirm('Hapus banner "'+(b.title||b.image_url)+'"?')) return;
+  try{ await api('/banners/'+id,{method:'DELETE'}); toast('Banner dihapus.'); if(window._wbEditingId===Number(id)) resetWebBannerForm(); loadWebBanners(); }catch(e){ toast(e.message); }
+}
+async function moveWebBanner(id, dir){
+  const list = window._webBanners || [];
+  const i = list.findIndex(x=>Number(x.id)===Number(id)); if(i < 0) return;
+  const j = i + dir; if(j < 0 || j >= list.length) return;
+  const a = list[i], b = list[j];
+  try{
+    await api('/banners/'+a.id,{method:'PUT',body:JSON.stringify({sort_order: Number(b.sort_order||0)})});
+    await api('/banners/'+b.id,{method:'PUT',body:JSON.stringify({sort_order: Number(a.sort_order||0)})});
+    loadWebBanners();
+  }catch(e){ toast(e.message); }
+}
+window._wuPage = 1; window._wuTotal = 0; window._wuLimit = 20;
+async function loadWebUsers(page){
+  const box = document.getElementById('webUsers'); if(!box) return;
+  const p = Math.max(1, Number(page)||1);
+  const q = (document.getElementById('wuSearch')||{}).value || '';
+  try{
+    const d = await api('/web-users?page='+p+'&limit=20&q='+encodeURIComponent(q));
+    hideTokenBanner();
+    window._wuPage = d.page || p; window._wuTotal = d.total || 0; window._wuLimit = d.limit || 20;
+    window._webUsers = d.users || [];
+    renderWebUsers();
+  }catch(e){ handleLoadError(e, 'webUsers'); }
+}
+function webUserMethods(u){
+  const m = [];
+  if(u.authMethods && u.authMethods.google) m.push('Google');
+  if(u.authMethods && u.authMethods.email) m.push('Email');
+  return m.length ? m.join(' + ') : '-';
+}
+function renderWebUsers(){
+  const box = document.getElementById('webUsers'); if(!box) return;
+  const list = window._webUsers || [];
+  const info = document.getElementById('wuPageInfo');
+  const totalPages = Math.max(1, Math.ceil((window._wuTotal||0)/(window._wuLimit||20)));
+  if(info) info.textContent = 'Halaman '+window._wuPage+' dari '+totalPages+' · total '+Number(window._wuTotal||0)+' akun';
+  const prev = document.getElementById('wuPrevBtn'); if(prev) prev.disabled = window._wuPage <= 1;
+  const next = document.getElementById('wuNextBtn'); if(next) next.disabled = window._wuPage >= totalPages;
+  if(!list.length){ box.innerHTML = '<p class="muted">Belum ada akun buyer website — akun muncul setelah pembeli login Google / daftar email di website.</p>'; return; }
+  box.innerHTML = '<table><tr><th>Nama</th><th>Email</th><th>Login</th><th>Telegram</th><th>WhatsApp</th><th>Dibuat</th><th>Aksi</th></tr>'+list.map(u=>{
+    return `<tr id="wu-${Number(u.id)}">
+      <td>${esc(u.name||'-')}</td>
+      <td><span class="mono">${esc(u.email||'')}</span></td>
+      <td>${esc(webUserMethods(u))}</td>
+      <td>${u.telegramLinked ? '✅ @'+esc(u.telegramUsername||'') : '<span class="muted">—</span>'}</td>
+      <td>${u.whatsappLinked ? '✅' : '<span class="muted">—</span>'}</td>
+      <td>${esc(u.created_at||'')}</td>
+      <td><button class="btn sm" onclick="showWebUserDetail(${Number(u.id)})">👁️ Detail</button></td></tr>`;
+  }).join('')+'</table>';
+}
+async function showWebUserDetail(id){
+  const box = document.getElementById('webUserDetail'); if(!box) return;
+  box.innerHTML = '<p class="muted">Memuat detail akun…</p>';
+  box.scrollIntoView({behavior:'smooth', block:'start'});
+  try{
+    const u = await api('/web-users/'+id);
+    hideTokenBanner();
+    box.innerHTML = '<h3>👁️ Detail Akun — '+esc(u.name||u.email||'')+'</h3>'
+      + '<table>'
+      + '<tr><th>ID</th><td class="mono">'+Number(u.id)+'</td></tr>'
+      + '<tr><th>Email</th><td class="mono">'+esc(u.email||'')+'</td></tr>'
+      + '<tr><th>Nama</th><td>'+esc(u.name||'-')+'</td></tr>'
+      + (u.avatarUrl ? '<tr><th>Avatar</th><td><img src="'+esc(u.avatarUrl)+'" alt="" style="max-width:64px;max-height:64px;border-radius:50%" onerror="this.style.display=\'none\'"></td></tr>' : '')
+      + '<tr><th>Login</th><td>'+esc(webUserMethods(u))+'</td></tr>'
+      + '<tr><th>Telegram</th><td>'+(u.telegramLinked ? '✅ @'+esc(u.telegramUsername||'') : 'Belum ditautkan')+'</td></tr>'
+      + '<tr><th>WhatsApp</th><td>'+(u.whatsappLinked ? '✅ Tertaut' : 'Belum ditautkan')+'</td></tr>'
+      + '<tr><th>Dibuat</th><td>'+esc(u.created_at||'-')+'</td></tr>'
+      + '<tr><th>Login terakhir</th><td>'+esc(u.last_login_at||'-')+'</td></tr>'
+      + '</table>'
+      + '<div class="flex" style="margin-top:8px"><button class="btn sm ghost" onclick="closeWebUserDetail()">← Kembali ke Daftar</button></div>';
+  }catch(e){ box.innerHTML = '<div class="err">❌ Gagal memuat: '+esc(e.message)+'</div>'; toast(e.message); }
+}
+function closeWebUserDetail(){ const box = document.getElementById('webUserDetail'); if(box) box.innerHTML = ''; }
 loadDashboard();
 // ---------- RONDE 78: deep-link #/products/... di load fresh ----------
 // Dulu: hash stok/varian ada di URL awal tapi Dashboard yang tampil,
