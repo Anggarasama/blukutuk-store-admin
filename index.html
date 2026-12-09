@@ -3245,6 +3245,22 @@ function renderIntegrations(list){
         <span class="muted" style="font-size:12px">${hint}</span>
       </div>`;
     }
+    // Ronde 110: baris key v2 ditambah tombol refresh daftar egg +
+    // status jumlah egg (diambil live dari panel v2; tombol Test di
+    // sampingnya tetap menguji koneksi seperti biasa).
+    if (x.key === 'pterodactyl_api_key_v2') {
+      return `
+      <div id="int-${esc(x.key)}" style="border-top:1px solid var(--border);padding:10px 0">
+        <label>${esc(x.label)} ${filled?'<span class="badge ok">Terisi</span>':'<span class="badge warn">Belum diisi</span>'}</label>
+        <div class="flex">
+          <input data-int-key="${esc(x.key)}" type="${x.secret?'password':'text'}" placeholder="${filled?'******** (ketik ulang untuk ganti)':'— kosong —'}" style="flex:1">
+          <button class="btn sm ghost" onclick="testIntegration('${esc(x.key)}')">Test</button>
+          <button class="btn sm ghost" onclick="refreshV2Eggs()">🔄 Egg v2</button>
+        </div>
+        <span class="muted" id="test-${esc(x.key)}" style="font-size:12px"></span>
+        <span class="muted" id="v2eggs-status" style="font-size:12px;display:block"></span>
+      </div>`;
+    }
     return `
       <div id="int-${esc(x.key)}" style="border-top:1px solid var(--border);padding:10px 0">
         <label>${esc(x.label)} ${filled?'<span class="badge ok">Terisi</span>':'<span class="badge warn">Belum diisi</span>'}</label>
@@ -3264,6 +3280,7 @@ async function loadIntegrations(){
     hideTokenBanner();
     renderIntegrations(list);
     window._integrations = list;
+    loadV2EggsStatus(); // Ronde 110: status jumlah egg v2 (di bawah baris key v2).
   }catch(e){
     if(e.message==='UNAUTHORIZED'){
       showTokenBanner();
@@ -3298,6 +3315,21 @@ async function saveIntegrations(){
 async function testIntegration(key){
   const el = document.getElementById('test-'+key); if(el) el.textContent='Menguji…';
   try{ const r = await api('/settings/integrations/'+encodeURIComponent(key)+'/test',{method:'POST',body:'{}'}); if(el) el.textContent = (r.ok?'✅ ':'❌ ')+(r.message||''); }catch(e){ if(el) el.textContent='❌ '+e.message; }
+}
+// Ronde 110: status + refresh daftar egg panel v2 (diambil live dari
+// panel; dipakai setelah Anggara menambah egg di panel v2).
+function renderV2EggsStatus(r){
+  const el = document.getElementById('v2eggs-status'); if(!el) return;
+  if(!r || !r.ok){ el.textContent = 'Egg v2: belum bisa diambil.'; return; }
+  const when = r.fetchedAt ? new Date(r.fetchedAt).toLocaleString('id-ID') : '—';
+  el.textContent = `Egg v2: ${r.totalEggs||0} egg, ${r.totalNests||0} nest (${r.source||'?'}) — terakhir: ${when}. Tambah egg di panel lalu tekan 🔄 Egg v2.`;
+}
+async function loadV2EggsStatus(){
+  try{ renderV2EggsStatus(await api('/admin/pterodactyl/v2/eggs')); }catch(e){ renderV2EggsStatus(null); }
+}
+async function refreshV2Eggs(){
+  const el = document.getElementById('v2eggs-status'); if(el) el.textContent='Mengambil daftar egg dari panel v2…';
+  try{ renderV2EggsStatus(await api('/admin/pterodactyl/v2/eggs/refresh',{method:'POST',body:'{}'})); }catch(e){ if(el) el.textContent='❌ '+e.message; }
 }
 // Pengaturan
 function saveToken(){ adminToken = document.getElementById('adminToken').value.trim(); localStorage.setItem('blukutuk_admin_token', adminToken); toast('Token disimpan di browser ini.'); loadDashboard(); }
