@@ -554,13 +554,13 @@
     </div>
     <div class="card">
       <h3>❓ Bantuan Website</h3>
-      <p class="muted">URL tujuan tombol "Bantuan" di website (footer beranda + menu bawah drawer). Kosong = pakai halaman /bantuan bawaan (tombol Telegram + WhatsApp bot). Terisi = tombol Bantuan langsung membuka URL itu.</p>
+      <p class="muted">File HTML kustom untuk halaman /bantuan di website. Upload file .html (maks 1 MB) — isinya tampil di /bantuan dan bisa diformat bebas. Belum ada file = halaman /bantuan bawaan (tombol Telegram + WhatsApp bot). Upload baru menimpa file lama.</p>
       <div class="row">
-        <div><label>URL Bantuan (https:// — kosong = halaman /bantuan default)</label><input id="wbHelpUrl" placeholder="https://..." autocomplete="off"></div>
+        <div><label>File HTML (.html, maks 1 MB)</label><input type="file" id="wbHelpFile" accept=".html,.htm,text/html"></div>
       </div>
       <div id="webHelpStatus" class="muted" style="margin-top:4px">Memuat…</div>
       <div id="webHelpFormErr" class="err" style="display:none"></div>
-      <div class="flex" style="margin-top:8px"><button class="btn" onclick="saveWebHelp()">💾 Simpan URL Bantuan</button> <button class="btn ghost" onclick="loadWebHelp()">↻ Muat ulang</button></div>
+      <div class="flex" style="margin-top:8px"><button class="btn" onclick="uploadWebHelp()">⬆️ Upload File HTML</button> <button class="btn ghost" onclick="deleteWebHelp()">🗑️ Hapus &amp; Kembali Default</button> <button class="btn ghost" onclick="loadWebHelp()">↻ Muat ulang</button></div>
     </div>
     <div class="card">
       <h3>👥 Akun Buyer Website</h3>
@@ -3587,29 +3587,57 @@ async function loadWebBanners(){
     renderWebBanners();
   }catch(e){ handleLoadError(e, 'webBanners'); }
 }
-// ---------- Tab Website — RONDE 102: URL Bantuan ----------
-// GET + PUT /api/website/help. Kosong = halaman /bantuan bawaan.
-function webHelpStatusText(v){ return v ? 'Aktif: tombol Bantuan → ' + v : 'Default: tombol Bantuan → halaman /bantuan bawaan (Telegram + WhatsApp bot).'; }
+// ---------- Tab Website — RONDE 108: File HTML Bantuan ----------
+// GET /api/website/help (status) + POST /api/website/help/upload
+// (multipart FormData) + DELETE /api/website/help (hapus, kembali
+// default). Upload via fetch mentah — JANGAN pakai api()/headers()
+// karena itu memaksa Content-Type application/json (FormData butuh
+// boundary dari browser), pola sama seperti uploadWebBannerFile.
+const MAX_HELP_UPLOAD_BYTES = 1 * 1024 * 1024;
+function webHelpStatusText(d){ if(d && d.hasCustom){ return 'Kustom: ' + (d.filename || 'help-custom.html') + ' (' + (d.size || 0) + ' byte) — tampil di /bantuan.'; } return 'Default: halaman /bantuan bawaan (Telegram + WhatsApp bot).'; }
 async function loadWebHelp(){
   const st = document.getElementById('webHelpStatus'); if(!st) return;
   const errBox = document.getElementById('webHelpFormErr'); if(errBox) errBox.style.display = 'none';
   try{
     const d = await api('/website/help');
     hideTokenBanner();
-    const inp = document.getElementById('wbHelpUrl'); if(inp) inp.value = (d && d.helpUrl) || '';
-    st.textContent = webHelpStatusText((d && d.helpUrl) || '');
+    st.textContent = webHelpStatusText(d);
   }catch(e){ handleLoadError(e, 'webHelpStatus'); }
 }
-async function saveWebHelp(){
+async function uploadWebHelp(){
   const errBox = document.getElementById('webHelpFormErr');
   const showFormErr = (m)=>{ if(errBox){ errBox.style.display='block'; errBox.textContent = m; } };
   if(errBox) errBox.style.display = 'none';
-  const inp = document.getElementById('wbHelpUrl');
-  const help_url = inp ? inp.value.trim() : '';
+  const inp = document.getElementById('wbHelpFile');
+  const file = inp && inp.files && inp.files[0];
+  if(!file){ showFormErr('Pilih file HTML dulu.'); return toast('Pilih file HTML dulu.'); }
+  if(!/\.html?$/i.test(file.name)){ showFormErr('File bukan HTML — pilih file .html.'); return toast('File bukan HTML — pilih file .html.'); }
+  if(file.size > MAX_HELP_UPLOAD_BYTES){ showFormErr('File HTML terlalu besar — maks 1 MB.'); return toast('File HTML terlalu besar — maks 1 MB.'); }
   try{
-    const d = await api('/website/help', { method: 'PUT', body: JSON.stringify({ help_url }) });
-    const st = document.getElementById('webHelpStatus'); if(st) st.textContent = webHelpStatusText((d && d.helpUrl) || '');
-    toast('URL Bantuan disimpan.');
+    const fd = new FormData();
+    fd.append('file', file);
+    const h = {}; if(adminToken) h['x-admin-token'] = adminToken;
+    const res = await fetch(API + '/website/help/upload', { method: 'POST', headers: h, body: fd });
+    const text = await res.text();
+    let d; try{ d = JSON.parse(text); }catch(e){ d = { error: text.slice(0, 200) }; }
+    if(res.status === 401) throw new Error('UNAUTHORIZED');
+    if(!res.ok) throw new Error(d.error || d.message || ('HTTP ' + res.status));
+    const st = document.getElementById('webHelpStatus'); if(st) st.textContent = webHelpStatusText(d);
+    if(inp) inp.value = '';
+    toast('File HTML Bantuan di-upload.');
+  }catch(e){
+    if(e.message === 'UNAUTHORIZED'){ showTokenBanner(); showFormErr('Isi Admin Token dulu (kotak kuning di atas).'); toast('Isi Admin Token dulu.'); }
+    else { showFormErr(e.message); toast(e.message); }
+  }
+}
+async function deleteWebHelp(){
+  const errBox = document.getElementById('webHelpFormErr');
+  const showFormErr = (m)=>{ if(errBox){ errBox.style.display='block'; errBox.textContent = m; } };
+  if(errBox) errBox.style.display = 'none';
+  try{
+    const d = await api('/website/help', { method: 'DELETE' });
+    const st = document.getElementById('webHelpStatus'); if(st) st.textContent = webHelpStatusText(d);
+    toast('File HTML Bantuan dihapus — kembali ke halaman default.');
   }catch(e){
     if(e.message === 'UNAUTHORIZED'){ showTokenBanner(); showFormErr('Isi Admin Token dulu (kotak kuning di atas).'); toast('Isi Admin Token dulu.'); }
     else { showFormErr(e.message); toast(e.message); }
