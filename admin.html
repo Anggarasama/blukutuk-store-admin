@@ -1157,8 +1157,8 @@ function renderProductsList(){
   const maxPage = Math.max(1, Math.ceil(shown.length / PROD_PAGE_SIZE));
   window._prodPage = Math.min(page, maxPage);
   const visible = shown.slice(0, window._prodPage * PROD_PAGE_SIZE);
-    const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', ilinkin:'iLinkin', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Pterodactyl' };
-    const SUPPLIER_ORDER = ['manual','fireflazz','buymail','lhie','lollipop','buzzerpanel','pterodactyl'];
+    const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', ilinkin:'iLinkin', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Pterodactyl', pterodactyl_v2:'Panel Pterodactyl v2' };
+    const SUPPLIER_ORDER = ['manual','fireflazz','buymail','lhie','lollipop','buzzerpanel','pterodactyl','pterodactyl_v2'];
     const groups = {};
     for(const p of visible){ const g = p.supplier||'manual'; (groups[g]=groups[g]||[]).push(p); }
     // Hitungan per grup di judul memakai daftar tersaring (bukan halaman),
@@ -1661,7 +1661,7 @@ async function newProduct(){
 // riwayat, beli_confirm, catatan, dsb.), bukan deskripsi produk.
 // Simpan -> PUT /api/products/:id (guard kunci supplier berlaku: produk
 // supplier tidak bisa diaktifkan kalau key-nya kosong).
-const PRODUCT_SUPPLIERS = ['manual','lollipop','buzzerpanel','lhie','ilinkin','buymail','fireflazz','pterodactyl'];
+const PRODUCT_SUPPLIERS = ['manual','lollipop','buzzerpanel','lhie','ilinkin','buymail','fireflazz','pterodactyl','pterodactyl_v2'];
 function editProduct(id){
   const p = (window._products||[]).find(x=>x.id===id); if(!p) return;
   const box = document.querySelector(`[data-pform="${id}"]`); if(!box) return;
@@ -2144,7 +2144,7 @@ async function loadOrders(){
 async function orderDetail(code){
   try{
     const o = await api('/orders/'+encodeURIComponent(code));
-    const note = prompt(`Pesanan ${o.code}\nStatus: ${o.status}\nProduk: ${o.product_name} — ${o.variant_name}\nPembeli: ${o.buyer_name||'-'} (${cleanContact(o.buyer_contact)||'-'})\nTotal: ${rupiah(o.total)}\nSupplier order: ${o.supplier_order_id||'-'}\nStatus supplier: ${o.supplier_status||'-'}${o.supplier_status_at?` (terakhir dicek ${String(o.supplier_status_at).slice(0,16).replace('T',' ')})`:''}${o.status==='completed'&&fmtNum(o.start_count)!==null?`\nJumlah awal: ${fmtNum(o.start_count)}`:''}\nEmail pembeli: ${o.buyer_email||'-'}\nKode Refferal: ${o.referral_code||'-'}\nCatatan pembeli: ${o.notes||'-'}${o.refunded_at?`\nRefund: sudah (${String(o.refunded_at).slice(0,16).replace('T',' ')})`:'\nRefund: belum'}${o.refund_confirm_pending_at?`\n⏳ Menunggu konfirmasi owner di Telegram (diminta ${String(o.refund_confirm_pending_at).slice(0,16).replace('T',' ')}) — ketik REFUND untuk proses langsung tanpa menunggu.` : ''}\n\nTulis catatan / ubah status? Kosongkan untuk batal.\nStatus baru (waiting_payment/paid/delivered/completed/complaint/cancelled) — ketik di bawah, atau ketik DELIVER:isi untuk tandai terkirim, atau ketik REFUND untuk kembalikan saldo ke dompet pembeli (SMM: proporsional dari status supplier terbaru).`, '');
+    const note = prompt(`Pesanan ${o.code}\nStatus: ${o.status}\nProduk: ${o.product_name} — ${o.variant_name}\nPembeli: ${o.buyer_name||'-'} (${cleanContact(o.buyer_contact)||'-'})\nTotal: ${rupiah(o.total)}\nSupplier order: ${o.supplier_order_id||'-'}\nStatus supplier: ${o.supplier_status||'-'}${o.supplier_status_at?` (terakhir dicek ${String(o.supplier_status_at).slice(0,16).replace('T',' ')})`:''}${o.status==='completed'&&fmtNum(o.start_count)!==null?`\nJumlah awal: ${fmtNum(o.start_count)}`:''}\nEmail pembeli: ${o.buyer_email||'-'}\nKode Refferal: ${o.referral_code||'-'}${o.panel_username?`\nUsername panel: ${o.panel_username}`:''}${o.panel_choice?`\nPanel: ${o.panel_choice==='v1'?'Pterodactyl (v1)':o.panel_choice==='v2'?'Pterodactyl v2':o.panel_choice}`:''}\nCatatan pembeli: ${o.notes||'-'}${o.refunded_at?`\nRefund: sudah (${String(o.refunded_at).slice(0,16).replace('T',' ')})`:'\nRefund: belum'}${o.refund_confirm_pending_at?`\n⏳ Menunggu konfirmasi owner di Telegram (diminta ${String(o.refund_confirm_pending_at).slice(0,16).replace('T',' ')}) — ketik REFUND untuk proses langsung tanpa menunggu.` : ''}\n\nTulis catatan / ubah status? Kosongkan untuk batal.\nStatus baru (waiting_payment/paid/delivered/completed/complaint/cancelled) — ketik di bawah, atau ketik DELIVER:isi untuk tandai terkirim, atau ketik REFUND untuk kembalikan saldo ke dompet pembeli (SMM: proporsional dari status supplier terbaru).`, '');
     if(note===null||!note) return;
     if(note.startsWith('DELIVER:')){
       await api('/orders/'+encodeURIComponent(code)+'/deliver',{method:'POST',body:JSON.stringify({delivered_item:note.slice(8)})});
@@ -3166,6 +3166,9 @@ const INT_KEYS = [
   {key:'fireflazz_callback_secret',label:'Fireflazz Callback Secret (H2H)',secret:true},
   {key:'pterodactyl_panel_url',label:'Pterodactyl Panel URL',secret:false},
   {key:'pterodactyl_api_key',label:'Pterodactyl Application API Key (ptla_)',secret:true},
+  // Ronde 109: panel jualan kedua — Anggara isi sendiri; kosong = produk v2 nonaktif.
+  {key:'pterodactyl_panel_url_v2',label:'Pterodactyl Panel v2 URL',secret:false},
+  {key:'pterodactyl_api_key_v2',label:'Pterodactyl v2 Application API Key (ptla_)',secret:true},
   {key:'pterodactyl_default_nest_id',label:'Pterodactyl Default Nest ID',secret:false},
   {key:'pterodactyl_default_egg_id',label:'Pterodactyl Default Egg ID',secret:false},
   {key:'pterodactyl_default_location_id',label:'Pterodactyl Default Location ID',secret:false},
