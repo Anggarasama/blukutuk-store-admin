@@ -506,7 +506,7 @@
   <section id="tab-reseller">
     <div class="card">
       <h2><span class="dot" style="background:linear-gradient(135deg,#7c3aed,#db2777)"></span>🤝 Reseller</h2>
-      <p class="muted">Akun reseller <b>hanya dibuat di sini oleh Anggara</b> — tidak ada pendaftaran terbuka. Calon reseller hubungi owner dulu (tombol "Jadi Reseller" di menu Telegram), Anggara setujui, baru dibuatkan akun username + password di bawah. Reseller login ke panel reseller-nya sendiri (site terpisah) untuk atur produk, margin, token bot, nama bot, dan banner. Margin tiap order masuk dompet reseller; penarikan dana masih manual oleh Anggara (bukan di panel ini — v1 belum ada UI wallet/withdrawal).</p>
+      <p class="muted">Akun reseller <b>hanya dibuat di sini oleh Anggara</b> — tidak ada pendaftaran terbuka. Calon reseller hubungi owner dulu (tombol "Jadi Reseller" di menu Telegram), Anggara setujui, baru dibuatkan akun username + password di bawah. Reseller login ke panel reseller-nya sendiri (site terpisah) untuk atur produk, margin, token bot, nama bot, dan banner. Margin tiap order masuk dompet reseller; penarikan diminta reseller dari panel reseller (tab 💰 Dompet, diproses maks 24 jam) — Anggara transfer MANUAL, lalu tandai dibayar di bawah ini.</p>
       <h3>➕ Buat Akun Reseller</h3>
       <div class="row">
         <div><label>Username reseller (huruf kecil, 3–32 karakter: a–z 0–9 . _ -)</label><input id="rsUsername" placeholder="Contoh: kyliaa" maxlength="32" autocomplete="off"></div>
@@ -523,6 +523,12 @@
       <div class="flex"><button class="btn ghost" onclick="loadResellers()">↻ Muat ulang</button></div>
       <div id="resellers"><p class="muted">Memuat…</p></div>
       <div id="resellerDetail"></div>
+    </div>
+    <div class="card">
+      <h3>💰 Penarikan Reseller</h3>
+      <p class="muted">Permintaan penarikan dari panel reseller (tab 💰 Dompet). Saldo reseller sudah dipotong saat permintaan dikirim — Anggara transfer MANUAL ke rekening/e-wallet di bawah, lalu klik "Tandai dibayar" (opsional: tulis catatan, mis. bukti transfer). Janji proses: maks 24 jam sejak diminta.</p>
+      <div class="flex"><button class="btn sm" id="wdFilterPending" onclick="loadResellerWithdrawals('requested')">⏳ Menunggu</button><button class="btn sm ghost" id="wdFilterAll" onclick="loadResellerWithdrawals('all')">📜 Riwayat</button><button class="btn sm ghost" onclick="loadResellerWithdrawals(window._wdFilter||'requested')">↻ Muat ulang</button></div>
+      <div id="resellerWithdrawals" style="margin-top:8px"><p class="muted">Memuat…</p></div>
     </div>
   </section>
   <!-- WEBSITE — RONDE 92 -->
@@ -3455,7 +3461,8 @@ async function loadWalletTx(buyerId){
 // GET /api/admin/resellers/:id, PUT /api/admin/resellers/:id,
 // PUT /api/admin/resellers/:id/password. Semua lewat api() yang sama
 // (header x-admin-token). Password & token bot TIDAK PERNAH dirender.
-// UI wallet/withdrawal TIDAK dibuat di v1 (sesuai kontrak).
+// UI wallet/withdrawal dibuat di ronde 117 (loadResellerWithdrawals +
+// markWithdrawalPaid di bawah) — v1 (ronde 69) memang belum punya.
 async function loadResellers(){
   try{
     const d = await api('/admin/resellers');
@@ -3463,6 +3470,50 @@ async function loadResellers(){
     window._resellers = (d && d.resellers) || [];
     renderResellers();
   }catch(e){ handleLoadError(e, 'resellers'); }
+  loadResellerWithdrawals(window._wdFilter || 'requested');
+}
+// Ronde 117 — penarikan reseller (sisi admin): daftar permintaan +
+// tandai dibayar SETELAH transfer manual. Endpoint: GET
+// /api/admin/reseller-withdrawals?status=requested|all, POST
+// /api/admin/reseller-withdrawals/:id/pay (body {paid_note} opsional).
+async function loadResellerWithdrawals(status){
+  const st = status || 'requested';
+  window._wdFilter = st;
+  const box = document.getElementById('resellerWithdrawals'); if(!box) return;
+  const fp = document.getElementById('wdFilterPending'); const fa = document.getElementById('wdFilterAll');
+  if(fp) fp.className = 'btn sm' + (st === 'requested' ? '' : ' ghost');
+  if(fa) fa.className = 'btn sm' + (st === 'all' ? '' : ' ghost');
+  box.innerHTML = '<p class="muted">Memuat…</p>';
+  try{
+    const d = await api('/admin/reseller-withdrawals?status=' + encodeURIComponent(st));
+    hideTokenBanner();
+    renderResellerWithdrawals((d && d.withdrawals) || [], st);
+  }catch(e){ box.innerHTML = '<div class="err">❌ Gagal memuat penarikan: ' + esc(e.message) + '</div>'; }
+}
+function renderResellerWithdrawals(list, status){
+  const box = document.getElementById('resellerWithdrawals'); if(!box) return;
+  if(!list.length){ box.innerHTML = '<p class="muted">' + (status === 'requested' ? 'Tidak ada penarikan yang menunggu — semua sudah dibayar/dibatalkan.' : 'Belum ada penarikan.') + '</p>'; return; }
+  const badge = (s)=> s === 'paid' ? '<span class="badge ok">✅ Sudah dibayar</span>' : s === 'canceled' ? '<span class="badge bad">❌ Dibatalkan</span>' : '<span class="badge warn">⏳ Menunggu diproses</span>';
+  box.innerHTML = '<table><tr><th>Reseller</th><th>Jumlah</th><th>Tujuan</th><th>Diminta</th><th>Status</th><th>Aksi</th></tr>' + list.map(w=>{
+    const pay = w.status === 'requested'
+      ? '<button class="btn sm" onclick="markWithdrawalPaid(' + Number(w.id) + ')">✅ Tandai dibayar</button>'
+      : (w.status === 'paid' && w.paid_at ? '<span class="muted">Dibayar ' + esc(w.paid_at) + (w.paid_note ? ' — ' + esc(w.paid_note) : '') + '</span>' : '');
+    return '<tr><td>' + esc(w.reseller_name || w.reseller_username || '') + ' <span class="mono">@' + esc(w.reseller_username || '') + '</span></td>'
+      + '<td>' + rupiah(w.amount) + '</td>'
+      + '<td>' + esc(w.method || '') + '<br><span class="mono">' + esc(w.account_number || '') + '</span> (' + esc(w.account_name || '') + ')</td>'
+      + '<td>' + esc(w.requested_at || '') + '</td>'
+      + '<td>' + badge(w.status) + '</td>'
+      + '<td>' + pay + '</td></tr>';
+  }).join('') + '</table>';
+}
+async function markWithdrawalPaid(id){
+  const note = prompt('Tandai penarikan ini sudah dibayar? (Pastikan transfer manual sudah dilakukan.)\nCatatan opsional, mis. bukti transfer:');
+  if(note === null) return;
+  try{
+    await api('/admin/reseller-withdrawals/' + Number(id) + '/pay', { method: 'POST', body: JSON.stringify({ paid_note: note || '' }) });
+    toast('Penarikan ditandai dibayar.');
+    loadResellerWithdrawals(window._wdFilter || 'requested');
+  }catch(e){ toast(e.message); }
 }
 function resellerBotBadge(r){
   if(!r.has_token) return '<span class="badge warn">Tanpa token</span>';
