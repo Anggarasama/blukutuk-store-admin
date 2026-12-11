@@ -506,7 +506,7 @@
   <section id="tab-reseller">
     <div class="card">
       <h2><span class="dot" style="background:linear-gradient(135deg,#7c3aed,#db2777)"></span>🤝 Reseller</h2>
-      <p class="muted">Akun reseller <b>hanya dibuat di sini oleh Anggara</b> — tidak ada pendaftaran terbuka. Calon reseller hubungi owner dulu (tombol "Jadi Reseller" di menu Telegram), Anggara setujui, baru dibuatkan akun username + password di bawah. Reseller login ke panel reseller-nya sendiri (site terpisah) untuk atur produk, margin, token bot, nama bot, dan banner. Margin tiap order masuk dompet reseller; penarikan dana masih manual oleh Anggara (bukan di panel ini — v1 belum ada UI wallet/withdrawal).</p>
+      <p class="muted">Akun reseller <b>hanya dibuat di sini oleh Anggara</b> — tidak ada pendaftaran terbuka. Calon reseller hubungi owner dulu (tombol "Jadi Reseller" di menu Telegram), Anggara setujui, baru dibuatkan akun username + password di bawah. Reseller login ke panel reseller-nya sendiri (site terpisah) untuk atur produk, margin, token bot, nama bot, dan banner. Margin tiap order masuk dompet reseller; penarikan diminta reseller dari panel reseller (tab 💰 Dompet, diproses maks 24 jam) — Anggara transfer MANUAL, lalu tandai dibayar di bawah ini.</p>
       <h3>➕ Buat Akun Reseller</h3>
       <div class="row">
         <div><label>Username reseller (huruf kecil, 3–32 karakter: a–z 0–9 . _ -)</label><input id="rsUsername" placeholder="Contoh: kyliaa" maxlength="32" autocomplete="off"></div>
@@ -523,6 +523,12 @@
       <div class="flex"><button class="btn ghost" onclick="loadResellers()">↻ Muat ulang</button></div>
       <div id="resellers"><p class="muted">Memuat…</p></div>
       <div id="resellerDetail"></div>
+    </div>
+    <div class="card">
+      <h3>💰 Penarikan Reseller</h3>
+      <p class="muted">Permintaan penarikan dari panel reseller (tab 💰 Dompet). Saldo reseller sudah dipotong saat permintaan dikirim — Anggara transfer MANUAL ke rekening/e-wallet di bawah, lalu klik "Tandai dibayar" (opsional: tulis catatan, mis. bukti transfer). Janji proses: maks 24 jam sejak diminta.</p>
+      <div class="flex"><button class="btn sm" id="wdFilterPending" onclick="loadResellerWithdrawals('requested')">⏳ Menunggu</button><button class="btn sm ghost" id="wdFilterAll" onclick="loadResellerWithdrawals('all')">📜 Riwayat</button><button class="btn sm ghost" onclick="loadResellerWithdrawals(window._wdFilter||'requested')">↻ Muat ulang</button></div>
+      <div id="resellerWithdrawals" style="margin-top:8px"><p class="muted">Memuat…</p></div>
     </div>
   </section>
   <!-- WEBSITE — RONDE 92 -->
@@ -1157,8 +1163,8 @@ function renderProductsList(){
   const maxPage = Math.max(1, Math.ceil(shown.length / PROD_PAGE_SIZE));
   window._prodPage = Math.min(page, maxPage);
   const visible = shown.slice(0, window._prodPage * PROD_PAGE_SIZE);
-    const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', ilinkin:'iLinkin', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Pterodactyl', pterodactyl_v2:'Panel Pterodactyl v2' };
-    const SUPPLIER_ORDER = ['manual','fireflazz','buymail','lhie','lollipop','buzzerpanel','pterodactyl','pterodactyl_v2'];
+    const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', ilinkin:'iLinkin', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Pterodactyl', pterodactyl_v2:'Panel Pterodactyl v2', pterodactyl_v3:'Panel Pterodactyl v3' };
+    const SUPPLIER_ORDER = ['manual','fireflazz','buymail','lhie','lollipop','buzzerpanel','pterodactyl','pterodactyl_v2','pterodactyl_v3'];
     const groups = {};
     for(const p of visible){ const g = p.supplier||'manual'; (groups[g]=groups[g]||[]).push(p); }
     // Hitungan per grup di judul memakai daftar tersaring (bukan halaman),
@@ -1186,7 +1192,7 @@ function renderProductsList(){
       const desc = effDesc(p);
       return `
       <div class="card plain" id="prod-${p.id}" style="box-shadow:none">
-        <div class="flex"><span class="badge" title="Urutan di katalog bot (1 = paling atas)">#${gi+1}</span><button class="btn sm" onclick="moveProduct(${p.id},'up')" ${gi<=0?'disabled':''} title="Pindah ke atas di katalog">⬆️</button><button class="btn sm" onclick="moveProduct(${p.id},'down')" ${gi<0||gi>=list.length-1?'disabled':''} title="Pindah ke bawah di katalog">⬇️</button><b>${esc(p.name)}</b><span class="badge mono">${esc(p.code||'')}</span><span class="badge blue">${esc(p.app||'')}</span><span class="badge pink">${esc(p.type)}</span><span class="badge cyan">${esc(p.supplier)}</span><span class="badge ${p.enabled?'ok':'warn'}">${p.enabled?'Aktif':'Nonaktif'}</span>
+        <div class="flex"><span class="badge" title="Urutan di katalog bot (1 = paling atas)">#${gi+1}</span><button class="btn sm" onclick="moveProduct(${p.id},'up')" ${gi<=0?'disabled':''} title="Pindah ke atas di katalog">⬆️</button><button class="btn sm" onclick="moveProduct(${p.id},'down')" ${gi<0||gi>=list.length-1?'disabled':''} title="Pindah ke bawah di katalog">⬇️</button><b>${esc(p.name)}</b>${Number(p.maintenance||0)===1?' <span style="color:var(--muted);font-weight:700">(offline)</span>':''}<span class="badge mono">${esc(p.code||'')}</span><span class="badge blue">${esc(p.app||'')}</span><span class="badge pink">${esc(p.type)}</span><span class="badge cyan">${esc(p.supplier)}</span><span class="badge ${p.enabled?'ok':'warn'}">${p.enabled?'Aktif':'Nonaktif'}</span>${Number(p.maintenance||0)===1?'<span class="badge warn">🔧 Maintenance</span>':''}
         <button class="btn sm ghost" onclick="toggleProduct(${p.id},${p.enabled?0:1})">${p.enabled?'Nonaktifkan':'Aktifkan'}</button>
         <button class="btn sm ghost" onclick="editProduct(${p.id})">Edit</button>
         <button class="btn sm danger" onclick="deleteProduct(${p.id})">Hapus</button></div>
@@ -1302,6 +1308,12 @@ function variantRowHtml(p, v){
           const afterDeliveryLine = (Number(v.after_delivery_enabled||0) === 1)
             ? `<p class="muted" style="font-size:12px;margin:2px 0 0">📩 Teks tambahan setelah pengiriman aktif${(v.after_delivery_text||'').trim()?'':' (pakai teks default)'}</p>`
             : '';
+          // Ronde 119: penanda varian yang TIDAK bisa diresell (hanya bila
+          // mati — bila aktif tidak tampil apa-apa). ?? 1 = baris lama/cache
+          // lama tanpa kolom dianggap bisa diresell, seperti dulu.
+          const resellLine = (Number(v.resellable ?? 1) === 0)
+            ? `<p class="muted" style="font-size:12px;margin:2px 0 0">🚫 Tidak diresell (tidak tampil di web + bot reseller)</p>`
+            : '';
           return `
           <div id="var-${v.id}" style="border-top:1px solid var(--border);padding:8px 0">
             <div class="flex"><b>${esc(v.name)}</b><span class="badge mono">${esc(v.code||'')}</span><span>${rupiah(v.price)}</span><span class="badge">${esc(v.duration||'-')}</span><span class="badge">${esc(v.kind||'-')}</span><span class="badge">${esc(v.stock_type)}</span><span class="badge ${v.enabled?'ok':'warn'}">${v.enabled?'Aktif':'Nonaktif'}</span>
@@ -1316,6 +1328,7 @@ function variantRowHtml(p, v){
             ${warrantyLine}
             ${marginLine}
             ${afterDeliveryLine}
+            ${resellLine}
             <div data-vform="${v.id}"></div>
             ${v.delivery_template?`<details><summary style="font-size:12px;color:var(--muted)">Template pengiriman</summary><pre class="mono" style="white-space:pre-wrap">${esc(v.delivery_template)}</pre></details>`:''}
             ${stockable?'':`<p class="muted" style="font-size:12px">🔧 ${esc(v.stock_type)} — diproses supplier, tidak pakai stok.</p>`}
@@ -1661,7 +1674,7 @@ async function newProduct(){
 // riwayat, beli_confirm, catatan, dsb.), bukan deskripsi produk.
 // Simpan -> PUT /api/products/:id (guard kunci supplier berlaku: produk
 // supplier tidak bisa diaktifkan kalau key-nya kosong).
-const PRODUCT_SUPPLIERS = ['manual','lollipop','buzzerpanel','lhie','ilinkin','buymail','fireflazz','pterodactyl','pterodactyl_v2'];
+const PRODUCT_SUPPLIERS = ['manual','lollipop','buzzerpanel','lhie','ilinkin','buymail','fireflazz','pterodactyl','pterodactyl_v2','pterodactyl_v3'];
 function editProduct(id){
   const p = (window._products||[]).find(x=>x.id===id); if(!p) return;
   const box = document.querySelector(`[data-pform="${id}"]`); if(!box) return;
@@ -1701,6 +1714,7 @@ function editProduct(id){
         <div><label>&nbsp;</label>
           <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfNoteReq" ${p.note_required?'checked':''}> Catatan wajib (pembeli wajib isi catatan)</label>
           <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfEnabled" ${p.enabled?'checked':''}> Aktif (tampil di katalog bot)</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfMaintenance" ${Number(p.maintenance||0)===1?'checked':''}> 🔧 Maintenance — produk tetap tampil dengan badge MAINTENANCE tapi tidak bisa dipesan (website/bot/reseller ditolak server-side). Kontrol manual saja, tidak ada auto-detect.</label>
           <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfSharedStock" ${p.shared_stock?'checked':''}> 🔗 Gabung stok Sharing + Private — varian Private &amp; Sharing dengan durasi sama memakai satu kolam stok (1 akun = 2 slot Sharing / 1 Private). Pastikan kind varian sudah diisi Private/Sharing.</label></div>
       </div>
       <div id="pfSmmWrap" style="display:none">
@@ -1743,6 +1757,8 @@ async function saveProductForm(id){
     category: document.getElementById('pfCat').value,
     note_required: document.getElementById('pfNoteReq').checked,
     enabled: document.getElementById('pfEnabled').checked,
+    // Ronde 124: flag maintenance produk (manual, tanpa auto-detect).
+    maintenance: document.getElementById('pfMaintenance').checked,
     shared_stock: document.getElementById('pfSharedStock').checked,
   };
   // Ronde 7c: produk SMM ikut menyimpan penugasan sub-grup/kategori.
@@ -1888,6 +1904,7 @@ async function editVariant(id){
       <label>Garansi (hari) — 0 = tanpa garansi (tidak tampil di pembeli)</label>
       <input id="vfWarranty-${v.id}" type="number" min="0" step="1" value="${Math.max(0, Math.floor(Number(v.warranty_days||0)))}">
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfEnabled-${v.id}" ${v.enabled?'checked':''}> Aktif (tampil di katalog bot)</label>
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfResellable-${v.id}" ${Number(v.resellable ?? 1)===1?'checked':''}> 🤝 Bisa diresell (tampil di web + bot reseller — matikan bila varian ini tidak boleh diresell)</label>
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfRequireEmail-${v.id}" ${v.require_email?'checked':''}> 📧 Minta Email Pembeli (Kirim Email) — pembeli diminta emailnya sebelum lanjut (untuk produk invite dsb.)</label>
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfRequireReferral-${v.id}" ${v.require_referral?'checked':''}> 🔑 Minta Kode Refferal — pembeli wajib isi Kode Refferal sebelum lanjut (untuk Recharge Muse dsb.)</label>
       <h3 style="margin-top:10px">📱 WhatsApp</h3>
@@ -1961,6 +1978,7 @@ async function saveVariantForm(id){
     link: document.getElementById('vfLink-'+id).value.trim(),
     supplier_product_id: document.getElementById('vfSpid-'+id).value.trim(),
     enabled: document.getElementById('vfEnabled-'+id).checked,
+    resellable: document.getElementById('vfResellable-'+id).checked,
     require_email: document.getElementById('vfRequireEmail-'+id).checked,
     require_referral: document.getElementById('vfRequireReferral-'+id).checked,
     warranty_days: Math.max(0, Math.floor(Number(document.getElementById('vfWarranty-'+id).value)||0)),
@@ -3205,8 +3223,10 @@ const INT_KEYS = [
   {key:'low_balance_buymail',label:'Batas saldo menipis BuyMail (Rp — kosong = Rp100.000)',secret:false},
   // Ronde 58: toggle jenis klaim — pilihan yang nonaktif disembunyikan
   // dari buyer (default: Premium App aktif, Refill Sosmed nonaktif).
+  // Ronde 114: Panel Pterodactyl ditambahkan (default aktif).
   {key:'claim_premium_enabled',label:'Klaim Garansi — Premium App (Aktif / Nonaktif)',secret:false},
   {key:'claim_refill_enabled',label:'Klaim Refill — Sosmed (Aktif / Nonaktif)',secret:false},
+  {key:'claim_panel_enabled',label:'Klaim — Panel Pterodactyl (Aktif / Nonaktif)',secret:false},
 ];
 function renderIntegrations(list){
   // Ronde 19: jaga scroll saat daftar integrasi diganti.
@@ -3233,11 +3253,13 @@ function renderIntegrations(list){
     }
     // Ronde 58: toggle klaim sebagai dropdown Aktif/Nonaktif (bukan teks
     // bebas — salah ketik 'ya'/'on' dulu diam-diam jadi nonaktif).
-    if (x.key === 'claim_premium_enabled' || x.key === 'claim_refill_enabled') {
+    if (x.key === 'claim_premium_enabled' || x.key === 'claim_refill_enabled' || x.key === 'claim_panel_enabled') {
       const cur = String((byKey[x.key] && byKey[x.key].value) || '').trim();
       const sel = cur === '0' ? '0' : '1';
       const hint = x.key === 'claim_premium_enabled'
         ? 'Pilihan "Premium App" di layar Klaim Garansi. Nonaktif = pilihan disembunyikan dari buyer.'
+        : x.key === 'claim_panel_enabled'
+        ? 'Pilihan "Panel Pterodactyl" di layar Klaim Garansi (tanpa syarat SS). Nonaktif = pilihan disembunyikan dari buyer.'
         : 'Pilihan "Refill Sosmed" di layar Klaim Garansi. Nonaktif = pilihan disembunyikan dari buyer (default).';
       return `
       <div id="int-${esc(x.key)}" style="border-top:1px solid var(--border);padding:10px 0">
@@ -3485,7 +3507,8 @@ async function loadWalletTx(buyerId){
 // GET /api/admin/resellers/:id, PUT /api/admin/resellers/:id,
 // PUT /api/admin/resellers/:id/password. Semua lewat api() yang sama
 // (header x-admin-token). Password & token bot TIDAK PERNAH dirender.
-// UI wallet/withdrawal TIDAK dibuat di v1 (sesuai kontrak).
+// UI wallet/withdrawal dibuat di ronde 117 (loadResellerWithdrawals +
+// markWithdrawalPaid di bawah) — v1 (ronde 69) memang belum punya.
 async function loadResellers(){
   try{
     const d = await api('/admin/resellers');
@@ -3493,6 +3516,50 @@ async function loadResellers(){
     window._resellers = (d && d.resellers) || [];
     renderResellers();
   }catch(e){ handleLoadError(e, 'resellers'); }
+  loadResellerWithdrawals(window._wdFilter || 'requested');
+}
+// Ronde 117 — penarikan reseller (sisi admin): daftar permintaan +
+// tandai dibayar SETELAH transfer manual. Endpoint: GET
+// /api/admin/reseller-withdrawals?status=requested|all, POST
+// /api/admin/reseller-withdrawals/:id/pay (body {paid_note} opsional).
+async function loadResellerWithdrawals(status){
+  const st = status || 'requested';
+  window._wdFilter = st;
+  const box = document.getElementById('resellerWithdrawals'); if(!box) return;
+  const fp = document.getElementById('wdFilterPending'); const fa = document.getElementById('wdFilterAll');
+  if(fp) fp.className = 'btn sm' + (st === 'requested' ? '' : ' ghost');
+  if(fa) fa.className = 'btn sm' + (st === 'all' ? '' : ' ghost');
+  box.innerHTML = '<p class="muted">Memuat…</p>';
+  try{
+    const d = await api('/admin/reseller-withdrawals?status=' + encodeURIComponent(st));
+    hideTokenBanner();
+    renderResellerWithdrawals((d && d.withdrawals) || [], st);
+  }catch(e){ box.innerHTML = '<div class="err">❌ Gagal memuat penarikan: ' + esc(e.message) + '</div>'; }
+}
+function renderResellerWithdrawals(list, status){
+  const box = document.getElementById('resellerWithdrawals'); if(!box) return;
+  if(!list.length){ box.innerHTML = '<p class="muted">' + (status === 'requested' ? 'Tidak ada penarikan yang menunggu — semua sudah dibayar/dibatalkan.' : 'Belum ada penarikan.') + '</p>'; return; }
+  const badge = (s)=> s === 'paid' ? '<span class="badge ok">✅ Sudah dibayar</span>' : s === 'canceled' ? '<span class="badge bad">❌ Dibatalkan</span>' : '<span class="badge warn">⏳ Menunggu diproses</span>';
+  box.innerHTML = '<table><tr><th>Reseller</th><th>Jumlah</th><th>Tujuan</th><th>Diminta</th><th>Status</th><th>Aksi</th></tr>' + list.map(w=>{
+    const pay = w.status === 'requested'
+      ? '<button class="btn sm" onclick="markWithdrawalPaid(' + Number(w.id) + ')">✅ Tandai dibayar</button>'
+      : (w.status === 'paid' && w.paid_at ? '<span class="muted">Dibayar ' + esc(w.paid_at) + (w.paid_note ? ' — ' + esc(w.paid_note) : '') + '</span>' : '');
+    return '<tr><td>' + esc(w.reseller_name || w.reseller_username || '') + ' <span class="mono">@' + esc(w.reseller_username || '') + '</span></td>'
+      + '<td>' + rupiah(w.amount) + '</td>'
+      + '<td>' + esc(w.method || '') + '<br><span class="mono">' + esc(w.account_number || '') + '</span> (' + esc(w.account_name || '') + ')</td>'
+      + '<td>' + esc(w.requested_at || '') + '</td>'
+      + '<td>' + badge(w.status) + '</td>'
+      + '<td>' + pay + '</td></tr>';
+  }).join('') + '</table>';
+}
+async function markWithdrawalPaid(id){
+  const note = prompt('Tandai penarikan ini sudah dibayar? (Pastikan transfer manual sudah dilakukan.)\nCatatan opsional, mis. bukti transfer:');
+  if(note === null) return;
+  try{
+    await api('/admin/reseller-withdrawals/' + Number(id) + '/pay', { method: 'POST', body: JSON.stringify({ paid_note: note || '' }) });
+    toast('Penarikan ditandai dibayar.');
+    loadResellerWithdrawals(window._wdFilter || 'requested');
+  }catch(e){ toast(e.message); }
 }
 function resellerBotBadge(r){
   if(!r.has_token) return '<span class="badge warn">Tanpa token</span>';

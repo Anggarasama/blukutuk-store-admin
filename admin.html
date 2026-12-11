@@ -1163,8 +1163,8 @@ function renderProductsList(){
   const maxPage = Math.max(1, Math.ceil(shown.length / PROD_PAGE_SIZE));
   window._prodPage = Math.min(page, maxPage);
   const visible = shown.slice(0, window._prodPage * PROD_PAGE_SIZE);
-    const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', ilinkin:'iLinkin', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Pterodactyl', pterodactyl_v2:'Panel Pterodactyl v2' };
-    const SUPPLIER_ORDER = ['manual','fireflazz','buymail','lhie','lollipop','buzzerpanel','pterodactyl','pterodactyl_v2'];
+    const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', ilinkin:'iLinkin', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Pterodactyl', pterodactyl_v2:'Panel Pterodactyl v2', pterodactyl_v3:'Panel Pterodactyl v3' };
+    const SUPPLIER_ORDER = ['manual','fireflazz','buymail','lhie','lollipop','buzzerpanel','pterodactyl','pterodactyl_v2','pterodactyl_v3'];
     const groups = {};
     for(const p of visible){ const g = p.supplier||'manual'; (groups[g]=groups[g]||[]).push(p); }
     // Hitungan per grup di judul memakai daftar tersaring (bukan halaman),
@@ -1192,7 +1192,7 @@ function renderProductsList(){
       const desc = effDesc(p);
       return `
       <div class="card plain" id="prod-${p.id}" style="box-shadow:none">
-        <div class="flex"><span class="badge" title="Urutan di katalog bot (1 = paling atas)">#${gi+1}</span><button class="btn sm" onclick="moveProduct(${p.id},'up')" ${gi<=0?'disabled':''} title="Pindah ke atas di katalog">⬆️</button><button class="btn sm" onclick="moveProduct(${p.id},'down')" ${gi<0||gi>=list.length-1?'disabled':''} title="Pindah ke bawah di katalog">⬇️</button><b>${esc(p.name)}</b><span class="badge mono">${esc(p.code||'')}</span><span class="badge blue">${esc(p.app||'')}</span><span class="badge pink">${esc(p.type)}</span><span class="badge cyan">${esc(p.supplier)}</span><span class="badge ${p.enabled?'ok':'warn'}">${p.enabled?'Aktif':'Nonaktif'}</span>
+        <div class="flex"><span class="badge" title="Urutan di katalog bot (1 = paling atas)">#${gi+1}</span><button class="btn sm" onclick="moveProduct(${p.id},'up')" ${gi<=0?'disabled':''} title="Pindah ke atas di katalog">⬆️</button><button class="btn sm" onclick="moveProduct(${p.id},'down')" ${gi<0||gi>=list.length-1?'disabled':''} title="Pindah ke bawah di katalog">⬇️</button><b>${esc(p.name)}</b>${Number(p.maintenance||0)===1?' <span style="color:var(--muted);font-weight:700">(offline)</span>':''}<span class="badge mono">${esc(p.code||'')}</span><span class="badge blue">${esc(p.app||'')}</span><span class="badge pink">${esc(p.type)}</span><span class="badge cyan">${esc(p.supplier)}</span><span class="badge ${p.enabled?'ok':'warn'}">${p.enabled?'Aktif':'Nonaktif'}</span>${Number(p.maintenance||0)===1?'<span class="badge warn">🔧 Maintenance</span>':''}
         <button class="btn sm ghost" onclick="toggleProduct(${p.id},${p.enabled?0:1})">${p.enabled?'Nonaktifkan':'Aktifkan'}</button>
         <button class="btn sm ghost" onclick="editProduct(${p.id})">Edit</button>
         <button class="btn sm danger" onclick="deleteProduct(${p.id})">Hapus</button></div>
@@ -1674,7 +1674,7 @@ async function newProduct(){
 // riwayat, beli_confirm, catatan, dsb.), bukan deskripsi produk.
 // Simpan -> PUT /api/products/:id (guard kunci supplier berlaku: produk
 // supplier tidak bisa diaktifkan kalau key-nya kosong).
-const PRODUCT_SUPPLIERS = ['manual','lollipop','buzzerpanel','lhie','ilinkin','buymail','fireflazz','pterodactyl','pterodactyl_v2'];
+const PRODUCT_SUPPLIERS = ['manual','lollipop','buzzerpanel','lhie','ilinkin','buymail','fireflazz','pterodactyl','pterodactyl_v2','pterodactyl_v3'];
 function editProduct(id){
   const p = (window._products||[]).find(x=>x.id===id); if(!p) return;
   const box = document.querySelector(`[data-pform="${id}"]`); if(!box) return;
@@ -1714,6 +1714,7 @@ function editProduct(id){
         <div><label>&nbsp;</label>
           <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfNoteReq" ${p.note_required?'checked':''}> Catatan wajib (pembeli wajib isi catatan)</label>
           <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfEnabled" ${p.enabled?'checked':''}> Aktif (tampil di katalog bot)</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfMaintenance" ${Number(p.maintenance||0)===1?'checked':''}> 🔧 Maintenance — produk tetap tampil dengan badge MAINTENANCE tapi tidak bisa dipesan (website/bot/reseller ditolak server-side). Kontrol manual saja, tidak ada auto-detect.</label>
           <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfSharedStock" ${p.shared_stock?'checked':''}> 🔗 Gabung stok Sharing + Private — varian Private &amp; Sharing dengan durasi sama memakai satu kolam stok (1 akun = 2 slot Sharing / 1 Private). Pastikan kind varian sudah diisi Private/Sharing.</label></div>
       </div>
       <div id="pfSmmWrap" style="display:none">
@@ -1756,6 +1757,8 @@ async function saveProductForm(id){
     category: document.getElementById('pfCat').value,
     note_required: document.getElementById('pfNoteReq').checked,
     enabled: document.getElementById('pfEnabled').checked,
+    // Ronde 124: flag maintenance produk (manual, tanpa auto-detect).
+    maintenance: document.getElementById('pfMaintenance').checked,
     shared_stock: document.getElementById('pfSharedStock').checked,
   };
   // Ronde 7c: produk SMM ikut menyimpan penugasan sub-grup/kategori.
