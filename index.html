@@ -338,11 +338,13 @@
       <div class="flex">
         <button class="btn" onclick="syncSupplier('lhie')">↻ Sync Katalog Lhie</button>
         <button class="btn" onclick="syncSupplier('ilinkin')">↻ Sync Katalog iLinkin</button>
+        <button class="btn" onclick="syncSupplier('sewabotorder')">↻ Sync Katalog SewaBotOrder</button>
         <button class="btn" onclick="syncSupplier('lollipop')">↻ Sync Layanan Lollipop</button>
         <button class="btn" onclick="syncSupplier('buzzerpanel')">↻ Sync Layanan BuzzerPanel</button>
         <button class="btn" onclick="syncSupplier('fireflazz')">↻ Sync Produk Fireflazz</button>
         <button class="btn ghost" onclick="loadSupplier('lhie')">Lihat Lhie</button>
         <button class="btn ghost" onclick="loadSupplier('ilinkin')">Lihat iLinkin</button>
+        <button class="btn ghost" onclick="loadSupplier('sewabotorder')">Lihat SewaBotOrder</button>
         <button class="btn ghost" onclick="loadSupplier('lollipop')">Lihat Lollipop</button>
         <button class="btn ghost" onclick="loadSupplier('buzzerpanel')">Lihat BuzzerPanel</button>
         <button class="btn ghost" onclick="loadSupplier('fireflazz')">Lihat Fireflazz</button>
@@ -369,6 +371,7 @@
       <ul style="font-size:14px">
         <li><b>Lhie:</b> order dibayar penuh dari saldo Lhie (IDR/USD, tidak bisa dibelah). Stok informasional, checkout recheck harga/stok. Pengiriman async (not_ready → processing → complete). Tombol “Cek Delivery” ada di detail pesanan.</li>
         <li><b>iLinkin:</b> App Premium (akun: Netflix/Spotify/Canva/ChatGPT/CapCut/YouTube) + NokTel (nomor sewaan). Beli lewat quote (berlaku 2 menit) → order; pengiriman async, dicek tiap 5 menit + tombol “Cek Delivery” di detail pesanan. Baris “Produk — Varian” di tab Supplier hanya referensi harga/modal — publish dari baris produk utama, lalu isi spid varian di Edit Varian. Webhook belum dipakai (polling saja).</li>
+        <li><b>SewaBotOrder (ZYRO PREMIUM):</b> order dibayar dari saldo toko ZYRO + fee Rp150/akun (sudah termasuk harga sync). Isi API key di tab Integrasi + top up saldo dulu. Baris produk = grup (Jual ▶ membuat semua varian NONAKTIF, pilih sendiri yang diaktifkan); baris “Produk — Variasi” = Jual ▶ mengaktifkan variasi itu saja. Variasi invite (buyable=false) tidak disync sebagai sellable. Harga tiap varian di Edit Varian bisa <b>mode margin</b> (otomatis modal+margin tiap sync) atau <b>harga penuh manual</b> (sync tidak menimpa). Template pengiriman bisa pakai {{email}} {{password}} {{akun}}. Order gagal (saldo/stok kurang dll) ditahan + dicoba lagi tiap 5 menit / tombol Cek Delivery — tidak auto-refund.</li>
         <li><b>Lollipop:</b> SMM (Perfect Panel API v2). Rate supplier per 1000; harga jual di panel adalah per 100. Produk yang dipublish masuk menu Kebutuhan Sosmed (kategori smm).</li>
         <li><b>BuzzerPanel:</b> SMM kedua (Perfect Panel API v2, https://buzzerpanel.id/api/v2). Sama seperti Lollipop — rate per 1000, harga jual per 100, publish ke kategori smm. API key diisi di tab Integrasi.</li>
         <li><b>BuyMail:</b> Gmail, modal contoh Rp4.800/akun, live-check 10–30 detik, refund maks 2 jam (screenshot HP). API terbuka setelah total deposit Rp100.000.</li>
@@ -1163,8 +1166,8 @@ function renderProductsList(){
   const maxPage = Math.max(1, Math.ceil(shown.length / PROD_PAGE_SIZE));
   window._prodPage = Math.min(page, maxPage);
   const visible = shown.slice(0, window._prodPage * PROD_PAGE_SIZE);
-    const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', ilinkin:'iLinkin', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Pterodactyl', pterodactyl_v2:'Panel Pterodactyl v2', pterodactyl_v3:'Panel Pterodactyl v3' };
-    const SUPPLIER_ORDER = ['manual','fireflazz','buymail','lhie','lollipop','buzzerpanel','pterodactyl','pterodactyl_v2','pterodactyl_v3'];
+    const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', ilinkin:'iLinkin', sewabotorder:'SewaBotOrder / ZYRO', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Pterodactyl', pterodactyl_v2:'Panel Pterodactyl v2', pterodactyl_v3:'Panel Pterodactyl v3' };
+    const SUPPLIER_ORDER = ['manual','fireflazz','buymail','lhie','ilinkin','sewabotorder','lollipop','buzzerpanel','pterodactyl','pterodactyl_v2','pterodactyl_v3'];
     const groups = {};
     for(const p of visible){ const g = p.supplier||'manual'; (groups[g]=groups[g]||[]).push(p); }
     // Hitungan per grup di judul memakai daftar tersaring (bukan halaman),
@@ -1202,7 +1205,7 @@ function renderProductsList(){
         <details><summary style="font-size:12px;color:var(--muted)">📝 Template pengiriman produk (dipakai kalau varian tidak punya template sendiri)</summary>
           <textarea data-ptpl="${p.id}" placeholder="Contoh:&#10;📧 Email: {{email}}&#10;🔑 Password: {{password}}">${esc(p.delivery_template||'')}</textarea>
           <div class="flex" style="margin-top:6px"><button class="btn sm" onclick="saveProductTemplate(${p.id})">💾 Simpan Template Produk</button></div>
-          <p class="muted">Placeholder: {{email}} {{password}} {{password_panel}} {{username}} {{kode}} {{link}} {{pin}} {{nama_produk}} {{durasi}} {{panel_url}} {{server_name}} {{ram}} {{disk}}. Kosongkan untuk memakai template bawaan.</p>
+          <p class="muted">Placeholder: {{email}} {{password}} {{akun}} {{password_panel}} {{username}} {{kode}} {{link}} {{pin}} {{nama_produk}} {{durasi}} {{panel_url}} {{server_name}} {{ram}} {{disk}}. Kosongkan untuk memakai template bawaan.</p>
         </details>
         <div data-pform="${p.id}"></div>
         ${(p.variants||[]).length && (p.variants||[]).every(v=>v.stock_type!=='otomatis' && v.stock_type!=='manual') ? `<p class="muted" style="font-size:12px">🔧 Produk ini diproses supplier — tidak ada stok yang bisa diisi di panel.</p>`:''}
@@ -1674,7 +1677,7 @@ async function newProduct(){
 // riwayat, beli_confirm, catatan, dsb.), bukan deskripsi produk.
 // Simpan -> PUT /api/products/:id (guard kunci supplier berlaku: produk
 // supplier tidak bisa diaktifkan kalau key-nya kosong).
-const PRODUCT_SUPPLIERS = ['manual','lollipop','buzzerpanel','lhie','ilinkin','buymail','fireflazz','pterodactyl','pterodactyl_v2','pterodactyl_v3'];
+const PRODUCT_SUPPLIERS = ['manual','lollipop','buzzerpanel','lhie','ilinkin','sewabotorder','buymail','fireflazz','pterodactyl','pterodactyl_v2','pterodactyl_v3'];
 function editProduct(id){
   const p = (window._products||[]).find(x=>x.id===id); if(!p) return;
   const box = document.querySelector(`[data-pform="${id}"]`); if(!box) return;
@@ -1874,9 +1877,9 @@ async function editVariant(id){
       <h3>Edit Varian — ${esc(v.name)}</h3>
       <div class="row">
         <div><label>Nama varian</label><input id="vfName-${v.id}" value="${esc(v.name)}"></div>
-        <div id="vfPriceWrap-${v.id}"><label>Harga jual (Rp, angka saja)</label><input id="vfPrice-${v.id}" type="number" value="${v.price}"></div>
+        <div id="vfPriceWrap-${v.id}"><label>Harga jual penuh / manual (Rp — mode harga penuh; sync supplier tidak menimpa harga ini)</label><input id="vfPrice-${v.id}" type="number" value="${v.price}"></div>
       </div>
-      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfMarginAuto-${v.id}" ${Number(v.margin_auto||0)===1?'checked':''} onchange="vfMarginToggle(${v.id})"> ⚡ Harga otomatis dari modal + margin (harga jual = harga modal supplier + margin; berubah sendiri tiap sync)</label>
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfMarginAuto-${v.id}" ${Number(v.margin_auto||0)===1?'checked':''} onchange="vfMarginToggle(${v.id})"> ⚡ Mode margin: harga otomatis dari modal + margin (harga jual = modal supplier + margin; berubah sendiri tiap sync). Matikan untuk mode harga penuh/manual di atas.</label>
       <div id="vfMarginWrap-${v.id}" style="${Number(v.margin_auto||0)===1?'':'display:none'}">
         <label>Margin (Rp, nominal tetap — contoh: modal Rp4.000 + margin Rp1.000 = jual Rp5.000)</label>
         <input id="vfMarginAmount-${v.id}" type="number" min="0" step="1" value="${v.margin_amount===null||v.margin_amount===undefined?'':Math.floor(Number(v.margin_amount))}" oninput="vfMarginPreview(${v.id})">
@@ -1892,7 +1895,7 @@ async function editVariant(id){
         <div><label>Stok (otomatis / manual) — per varian</label>
           <select id="vfStockType-${v.id}">${VARIANT_STOCK_TYPES.map(x=>`<option value="${x}" ${v.stock_type===x?'selected':''}>${x}</option>`).join('')}</select></div>
       </div>
-      <label>Template pengiriman (pakai {{email}} {{password}} {{link}} {{time}} dst — kosongkan untuk pakai template produk/bawaan)</label>
+      <label>Template pengiriman (pakai {{email}} {{password}} {{akun}} {{link}} {{time}} dst — kosongkan untuk pakai template produk/bawaan)</label>
       <textarea id="vfTpl-${v.id}">${esc(v.delivery_template||'')}</textarea>
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfAfterDeliveryEnabled-${v.id}" ${Number(v.after_delivery_enabled||0)===1?'checked':''}> 📩 Kirim teks tambahan setelah pengiriman (bubble terpisah sesudah data akun/struk)</label>
       <label>Teks tambahan setelah pengiriman (pakai {{kode}} {{username}} {{password_panel}} {{panel_url}} {{email}} {{link}} {{ram}} {{egg}} {{expiry}} {{time}} — kosongkan untuk pakai teks default di tab Teks &amp; Menu)</label>
@@ -2152,6 +2155,7 @@ async function loadOrders(){
         <td><span class="badge">${esc(o.status)}</span></td>
         <td><button class="btn sm" onclick="orderDetail('${esc(o.code)}')">Detail</button>
         ${o.supplier==='lhie'&&o.supplier_order_id?`<button class="btn sm ghost" onclick="checkDelivery('${esc(o.code)}')">Cek Delivery</button>`:''}
+        ${o.supplier==='sewabotorder'&&o.status==='paid'?`<button class="btn sm ghost" onclick="checkDelivery('${esc(o.code)}')">Cek Delivery</button>`:''}
         ${(o.supplier==='lollipop'||o.supplier==='buzzerpanel')&&o.supplier_order_id&&o.status==='delivered'?`<button class="btn sm ghost" onclick="checkDelivery('${esc(o.code)}')">Cek Status</button>`:''}
         </td></tr>`).join('')+'</table>'
       : '<p class="muted">Tidak ada pesanan yang cocok.</p>';
@@ -2235,8 +2239,9 @@ function supplierStockText(x){
     // Number(null) === 0 — jadi cek tipe dulu: hanya angka (atau string angka) yang tampil.
     const raw = o && o.stock;
     const n = (typeof raw === 'number') ? raw : (typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN);
+    if (o && o.buyable === false) return 'Tidak buyable';
     if (Number.isFinite(n) && n >= 0) return String(Math.floor(n));
-    if (x.supplier === 'fireflazz') return '—';
+    if (x.supplier === 'fireflazz' || x.supplier === 'sewabotorder') return '—';
     return 'Selalu tersedia';
   }catch(e){ return '—'; }
 }
@@ -2381,7 +2386,7 @@ async function syncSupplier(kind){
       catText = top + (entries.length > 5 ? `, +${entries.length - 5} kategori lain` : '');
       window._lastSync = { supplier: kind, categories: r.categories, text: catText, total: r.synced || 0 };
     }
-    toast('Sync selesai: '+(r.synced||0)+' item'+(catText?' — '+catText:'')+'. Default OFF.');
+    toast(r.message || ('Sync selesai: '+(r.synced||0)+' item'+(catText?' — '+catText:'')+'. Default OFF.'));
     loadSupplier(kind);
   }catch(e){ toast(e.message); }
 }
@@ -2427,7 +2432,7 @@ async function publishSupplier(id){
       return;
     }
     const r = await api('/supplier-products/'+id+'/publish',{method:'POST',body:'{}'});
-    toast(r.already ? ('Sudah ada di katalog (kode: '+(r.code||'')+'). Nama/kode tidak diubah.') : ('Dipublish ke katalog! Kode: '+(r.code||'')+' — nama & kode bisa diubah di tab Produk.'));
+    toast(r.message || (r.already ? ('Sudah ada di katalog (kode: '+(r.code||'')+'). Nama/kode tidak diubah.') : ('Dipublish ke katalog! Kode: '+(r.code||'')+' — nama & kode bisa diubah di tab Produk.')));
     if(row) row.enabled = 1;
     renderSupplierTable();
   }catch(e){ toast(e.message); }
@@ -3175,6 +3180,10 @@ const INT_KEYS = [
   // dashboard iLinkin (ditampilkan sekali saat dibuat, maks 5 key).
   {key:'ilinkin_api_key',label:'iLinkin API Key (Bearer lk_live_…)',secret:true},
   {key:'ilinkin_base_url',label:'iLinkin Base URL (default: https://ilinkin.store/api/v1)',secret:false},
+  // Ronde 132: SewaBotOrder (ZYRO PREMIUM) — key dibuat di bot toko
+  // (Akses API -> Buat API Key, tampil sekali), diisi Anggara sendiri.
+  {key:'sewabotorder_api_key',label:'SewaBotOrder API Key (ZYRO PREMIUM, Bearer — buat di bot toko: Akses API → Buat API Key)',secret:true},
+  {key:'sewabotorder_base_url',label:'SewaBotOrder Base URL (default: https://sewabotorder.com/api/buyer/v1)',secret:false},
   {key:'buymail_api_key',label:'BuyMail Simuru API Key',secret:true},
   {key:'buymail_base_url',label:'BuyMail Base URL',secret:false},
   {key:'buymail_webhook_secret',label:'BuyMail Webhook Secret',secret:true},
@@ -3217,6 +3226,12 @@ const INT_KEYS = [
   // selama masih di bawah batas; kosongkan = pakai default Rp100.000).
   {key:'low_balance_lhie',label:'Batas saldo menipis Lhie (Rp — kosong = Rp100.000)',secret:false},
   {key:'low_balance_ilinkin',label:'Batas saldo menipis iLinkin (Rp — kosong = Rp100.000)',secret:false},
+  {key:'low_balance_sewabotorder',label:'Batas saldo menipis SewaBotOrder / ZYRO (Rp — kosong = Rp100.000)',secret:false},
+  {key:'picker_logo_strip',label:'Strip logo di menu picker Telegram (1 = tampil, 0/kosong = sembunyi)',secret:false},
+  {key:'restock_broadcast_enabled',label:'Broadcast restock otomatis Telegram (1 = aktif, 0 = mati; kosong = aktif)',secret:false},
+  {key:'restock_broadcast_mode',label:'Mode trigger broadcast restock (restock = stok 0→ada saja, any = setiap penambahan; kosong = restock)',secret:false},
+  {key:'restock_broadcast_last',label:'Status broadcast restock terakhir (diisi bot otomatis)',secret:false},
+  {key:'restock_broadcast_template',label:'Template broadcast restock',secret:false},
   {key:'low_balance_lollipop',label:'Batas saldo menipis Lollipop (Rp — kosong = Rp100.000)',secret:false},
   {key:'low_balance_buzzerpanel',label:'Batas saldo menipis BuzzerPanel (Rp — kosong = Rp100.000)',secret:false},
   {key:'low_balance_fireflazz',label:'Batas saldo menipis Sumbu/Fireflazz (Rp — kosong = Rp100.000)',secret:false},
@@ -3301,6 +3316,23 @@ function renderIntegrations(list){
         <span class="muted" id="v1eggs-status" style="font-size:12px;display:block"></span>
       </div>`;
     }
+    // Ronde 132: template broadcast restock = textarea + tombol tes
+    // ke DM owner. Placeholder: {{produk}} {{varian}} {{stok}} {{harga}}
+    // {{deskripsi}}. Kosong = template bawaan (termasuk deskripsi).
+    if (x.key === 'restock_broadcast_template') {
+      const cur = String((byKey[x.key] && byKey[x.key].value) || '');
+      const def = '{{deskripsi}}\n\n🎉 Stok baru masuk, Kak!\n📦 {{produk}} — {{varian}}\n💰 Harga: {{harga}}\n📊 Stok tersedia: {{stok}}\n\nBuruan sebelum kehabisan ya Kak! 👇';
+      return `
+      <div id="int-${esc(x.key)}" style="border-top:1px solid var(--border);padding:10px 0">
+        <label>${esc(x.label)} ${filled?'<span class="badge ok">Custom</span>':'<span class="badge warn">Bawaan</span>'}</label>
+        <textarea data-int-key="${esc(x.key)}" rows="9" style="width:100%">${esc(cur || def)}</textarea>
+        <div class="flex" style="margin-top:6px">
+          <button class="btn sm ghost" onclick="testRestockBroadcast()">🧪 Kirim tes ke saya</button>
+          <span class="muted" id="test-restock-broadcast" style="font-size:12px"></span>
+        </div>
+        <span class="muted" style="font-size:12px">Placeholder: {{produk}} {{varian}} {{stok}} {{harga}} {{deskripsi}} (deskripsi produk Telegram). Template diterapkan per item restock lalu digabung satu pesan. Simpan lewat tombol Simpan Integrasi; tes memakai isi textarea saat ini dan hanya terkirim ke DM owner.</span>
+      </div>`;
+    }
     return `
       <div id="int-${esc(x.key)}" style="border-top:1px solid var(--border);padding:10px 0">
         <label>${esc(x.label)} ${filled?'<span class="badge ok">Terisi</span>':'<span class="badge warn">Belum diisi</span>'}</label>
@@ -3352,6 +3384,13 @@ async function saveIntegrations(){
   document.querySelectorAll('[data-int-key]').forEach(inp=>{ if(inp.value) body[inp.dataset.intKey]=inp.value; });
   if(!Object.keys(body).length) return toast('Tidak ada yang diubah.');
   try{ await api('/settings/integrations',{method:'POST',body:JSON.stringify(body)}); toast('Integrasi disimpan (terenkripsi di server). Restart bot bila mengubah token Telegram / kunci utama.'); loadIntegrations(); }catch(e){ toast(e.message); }
+}
+async function testRestockBroadcast(){
+  const el = document.getElementById('test-restock-broadcast');
+  const ta = document.querySelector('textarea[data-int-key="restock_broadcast_template"]');
+  if(el) el.textContent='Mengirim tes…';
+  try{ const r = await api('/restock-broadcast/test',{method:'POST',body:JSON.stringify({template: ta ? ta.value : ''})}); if(el) el.textContent='✅ '+(r.message||'Terkirim.'); }
+  catch(e){ if(el) el.textContent='❌ '+e.message; }
 }
 async function testIntegration(key){
   const el = document.getElementById('test-'+key); if(el) el.textContent='Menguji…';

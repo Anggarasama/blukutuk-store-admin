@@ -590,9 +590,9 @@ async function editVariant(id){
       <h3>Edit Varian — ${esc(v.name)}</h3>
       <div class="row">
         <div><label>Nama varian</label><input id="vfName-${v.id}" value="${esc(v.name)}"></div>
-        <div id="vfPriceWrap-${v.id}"><label>Harga jual (Rp, angka saja)</label><input id="vfPrice-${v.id}" type="number" value="${v.price}"></div>
+        <div id="vfPriceWrap-${v.id}"><label>Harga jual penuh / manual (Rp — mode harga penuh; sync supplier tidak menimpa harga ini)</label><input id="vfPrice-${v.id}" type="number" value="${v.price}"></div>
       </div>
-      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfMarginAuto-${v.id}" ${Number(v.margin_auto||0)===1?'checked':''} onchange="vfMarginToggle(${v.id})"> ⚡ Harga otomatis dari modal + margin (harga jual = harga modal supplier + margin; berubah sendiri tiap sync)</label>
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfMarginAuto-${v.id}" ${Number(v.margin_auto||0)===1?'checked':''} onchange="vfMarginToggle(${v.id})"> ⚡ Mode margin: harga otomatis dari modal + margin (harga jual = modal supplier + margin; berubah sendiri tiap sync). Matikan untuk mode harga penuh/manual di atas.</label>
       <div id="vfMarginWrap-${v.id}" style="${Number(v.margin_auto||0)===1?'':'display:none'}">
         <label>Margin (Rp, nominal tetap — contoh: modal Rp4.000 + margin Rp1.000 = jual Rp5.000)</label>
         <input id="vfMarginAmount-${v.id}" type="number" min="0" step="1" value="${v.margin_amount===null||v.margin_amount===undefined?'':Math.floor(Number(v.margin_amount))}" oninput="vfMarginPreview(${v.id})">
@@ -608,7 +608,7 @@ async function editVariant(id){
         <div><label>Stok (otomatis / manual) — per varian</label>
           <select id="vfStockType-${v.id}">${VARIANT_STOCK_TYPES.map(x=>`<option value="${x}" ${v.stock_type===x?'selected':''}>${x}</option>`).join('')}</select></div>
       </div>
-      <label>Template pengiriman (pakai {{email}} {{password}} {{link}} {{time}} dst — kosongkan untuk pakai template produk/bawaan)</label>
+      <label>Template pengiriman (pakai {{email}} {{password}} {{akun}} {{link}} {{time}} dst — kosongkan untuk pakai template produk/bawaan)</label>
       <textarea id="vfTpl-${v.id}">${esc(v.delivery_template||'')}</textarea>
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfAfterDeliveryEnabled-${v.id}" ${Number(v.after_delivery_enabled||0)===1?'checked':''}> 📩 Kirim teks tambahan setelah pengiriman (bubble terpisah sesudah data akun/struk)</label>
       <label>Teks tambahan setelah pengiriman (pakai {{kode}} {{username}} {{password_panel}} {{panel_url}} {{email}} {{link}} {{ram}} {{egg}} {{expiry}} {{time}} — kosongkan untuk pakai teks default di tab Teks &amp; Menu)</label>
