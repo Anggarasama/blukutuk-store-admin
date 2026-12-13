@@ -2166,20 +2166,25 @@ async function loadOrders(){
 async function orderDetail(code){
   try{
     const o = await api('/orders/'+encodeURIComponent(code));
-    const note = prompt(`Pesanan ${o.code}\nStatus: ${o.status}\nProduk: ${o.product_name} — ${o.variant_name}\nPembeli: ${o.buyer_name||'-'} (${cleanContact(o.buyer_contact)||'-'})\nTotal: ${rupiah(o.total)}\nSupplier order: ${o.supplier_order_id||'-'}\nStatus supplier: ${o.supplier_status||'-'}${o.supplier_status_at?` (terakhir dicek ${String(o.supplier_status_at).slice(0,16).replace('T',' ')})`:''}${o.status==='completed'&&fmtNum(o.start_count)!==null?`\nJumlah awal: ${fmtNum(o.start_count)}`:''}\nEmail pembeli: ${o.buyer_email||'-'}\nKode Refferal: ${o.referral_code||'-'}${o.panel_username?`\nUsername panel: ${o.panel_username}`:''}${o.panel_choice?`\nPanel: ${o.panel_choice==='v1'?'Pterodactyl (v1)':o.panel_choice==='v2'?'Pterodactyl v2':o.panel_choice==='v3'?'Pterodactyl v3':o.panel_choice}`:''}${o.telegram_username?`\nUsername Telegram: @${o.telegram_username}`:''}\nCatatan pembeli: ${o.notes||'-'}${o.refunded_at?`\nRefund: sudah (${String(o.refunded_at).slice(0,16).replace('T',' ')})`:'\nRefund: belum'}${o.refund_confirm_pending_at?`\n⏳ Menunggu konfirmasi owner di Telegram (diminta ${String(o.refund_confirm_pending_at).slice(0,16).replace('T',' ')}) — ketik REFUND untuk proses langsung tanpa menunggu.` : ''}\n\nTulis catatan / ubah status? Kosongkan untuk batal.\nStatus baru (waiting_payment/paid/delivered/completed/complaint/cancelled) — ketik di bawah, atau ketik DELIVER:isi untuk tandai terkirim, atau ketik REFUND untuk kembalikan saldo ke dompet pembeli (SMM: proporsional dari status supplier terbaru).`, '');
+    const note = prompt(`Pesanan ${o.code}\nStatus: ${o.status}\nProduk: ${o.product_name} — ${o.variant_name}\nPembeli: ${o.buyer_name||'-'} (${cleanContact(o.buyer_contact)||'-'})\nTotal: ${rupiah(o.total)}\nSupplier order: ${o.supplier_order_id||'-'}\nStatus supplier: ${o.supplier_status||'-'}${o.supplier_status_at?` (terakhir dicek ${String(o.supplier_status_at).slice(0,16).replace('T',' ')})`:''}${o.status==='completed'&&fmtNum(o.start_count)!==null?`\nJumlah awal: ${fmtNum(o.start_count)}`:''}\nEmail pembeli: ${o.buyer_email||'-'}\nKode Refferal: ${o.referral_code||'-'}${o.panel_username?`\nUsername panel: ${o.panel_username}`:''}${o.panel_choice?`\nPanel: ${o.panel_choice==='v1'?'Pterodactyl (v1)':o.panel_choice==='v2'?'Pterodactyl v2':o.panel_choice==='v3'?'Pterodactyl v3':o.panel_choice}`:''}${o.telegram_username?`\nUsername Telegram: @${o.telegram_username}`:''}\nCatatan pembeli: ${o.notes||'-'}${o.completion_note?`\nCatatan selesai (buat buyer): ${o.completion_note}`:''}${o.cancel_note?`\nCatatan cancel/refund (buat buyer): ${o.cancel_note}`:''}${o.refunded_at?`\nRefund: sudah (${String(o.refunded_at).slice(0,16).replace('T',' ')})`:'\nRefund: belum'}${o.refund_confirm_pending_at?`\n⏳ Menunggu konfirmasi owner di Telegram (diminta ${String(o.refund_confirm_pending_at).slice(0,16).replace('T',' ')}) — ketik REFUND untuk proses langsung tanpa menunggu.` : ''}\n\nTulis catatan / ubah status? Kosongkan untuk batal.\nStatus baru (waiting_payment/paid/delivered/completed/complaint/cancelled) — ketik di bawah, atau ketik DELIVER:isi untuk tandai terkirim, atau ketik REFUND untuk kembalikan saldo ke dompet pembeli (SMM: proporsional dari status supplier terbaru). Tambahkan catatan buat buyer sesudah titik dua — contoh REFUND:Maaf Kak, harga kemarin salah pasang atau cancelled:Maaf Kak, stok habis — catatan tampil di pesan refund buyer.`, '');
     if(note===null||!note) return;
     if(note.startsWith('DELIVER:')){
       await api('/orders/'+encodeURIComponent(code)+'/deliver',{method:'POST',body:JSON.stringify({delivered_item:note.slice(8)})});
       toast('Pesanan ditandai terkirim.');
-    } else if(note.trim().toUpperCase()==='REFUND'){
+    } else if(/^REFUND\s*:/i.test(note.trim())||note.trim().toUpperCase()==='REFUND'){
       // Ronde 51: tombol Refund panel (ketik REFUND di Detail) — kembalikan
       // saldo untuk order cancelled/complaint lama yang belum pernah
       // di-refund (mis. WB9BGK/J23FWL), atau SMM delivered/paid yang belum
       // sempat dicek poller. Idempoten di server (refunded_at).
-      const r = await api('/orders/'+encodeURIComponent(code)+'/refund',{method:'POST',body:'{}'});
+      // Ronde 138: REFUND:catatan — catatan buat buyer (opsional).
+      const cancelNote = note.includes(':') ? note.slice(note.indexOf(':')+1).trim() : '';
+      const r = await api('/orders/'+encodeURIComponent(code)+'/refund',{method:'POST',body:JSON.stringify(cancelNote?{cancel_note:cancelNote}:{})});
       toast(r.refunded?('Refund '+rupiah(r.amount||0)+' ke saldo pembeli'+(r.delivered!==undefined?(' (terkirim '+fmtNum(r.delivered)+' dari '+fmtNum((r.delivered||0)+(r.remains||0))+')'):'')+'.'):(r.message||'Refund gagal.'));
-    } else if(['waiting_payment','paid','delivered','completed','complaint','cancelled'].includes(note.trim())){
-      const r = await api('/orders/'+encodeURIComponent(code),{method:'PATCH',body:JSON.stringify({status:note.trim()})});
+    } else if(['waiting_payment','paid','delivered','completed','complaint','cancelled'].includes(note.trim().split(':')[0].trim())){
+      // Ronde 138: cancelled:catatan — catatan buat buyer ikut refund cancel.
+      const st = note.trim().split(':')[0].trim();
+      const cancelNote = note.includes(':') ? note.slice(note.indexOf(':')+1).trim() : '';
+      const r = await api('/orders/'+encodeURIComponent(code),{method:'PATCH',body:JSON.stringify(cancelNote?{status:st,cancel_note:cancelNote}:{status:st})});
       // Ronde 51: cancel manual dari panel ikut me-refund (server
       // mengembalikan info refund di r.refund) — tampilkan hasilnya.
       toast(r.refund?('Status diubah. '+(r.refund.message||'')):'Status diubah.');
