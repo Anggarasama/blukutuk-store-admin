@@ -621,6 +621,8 @@ async function editVariant(id){
       <input id="vfWarranty-${v.id}" type="number" min="0" step="1" value="${Math.max(0, Math.floor(Number(v.warranty_days||0)))}">
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfEnabled-${v.id}" ${v.enabled?'checked':''}> Aktif (tampil di katalog bot)</label>
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfResellable-${v.id}" ${Number(v.resellable ?? 1)===1?'checked':''}> 🤝 Bisa diresell (tampil di web + bot reseller — matikan bila varian ini tidak boleh diresell)</label>
+      <label>🏷️ Diskon harga dasar reseller (%) — potongan harga dasar untuk reseller, coretan tampil di panel reseller saja. 0 = nonaktif</label>
+      <input id="vfDiscount-${v.id}" type="number" min="0" max="99" step="1" value="${Math.max(0, Math.min(99, Math.floor(Number(v.discount_percent||0))))}">
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="vfRequireEmail-${v.id}" ${v.require_email?'checked':''}> 📧 Minta Email Pembeli (Kirim Email) — pembeli diminta emailnya sebelum lanjut (untuk produk invite dsb.)</label>
       <h3 style="margin-top:10px">📱 WhatsApp</h3>
       <label>Deskripsi WA (petunjuk: "ketik 1 untuk Beli…")</label>
@@ -694,6 +696,7 @@ async function saveVariantForm(id){
     supplier_product_id: document.getElementById('vfSpid-'+id).value.trim(),
     enabled: document.getElementById('vfEnabled-'+id).checked,
     resellable: document.getElementById('vfResellable-'+id).checked,
+    discount_percent: Math.max(0, Math.min(99, Math.floor(Number(document.getElementById('vfDiscount-'+id).value)||0))),
     require_email: document.getElementById('vfRequireEmail-'+id).checked,
     warranty_days: Math.max(0, Math.floor(Number(document.getElementById('vfWarranty-'+id).value)||0)),
     // Ronde 48: teks tambahan setelah pengiriman (per varian).
