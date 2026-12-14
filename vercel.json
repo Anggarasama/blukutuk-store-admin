@@ -1,64 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "headers": [
-    {
-      "source": "/",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-store, no-cache, must-revalidate"
-        }
-      ]
-    },
-    {
-      "source": "/admin.html",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-store, no-cache, must-revalidate"
-        }
-      ]
-    },
-    {
-      "source": "/index.html",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-store, no-cache, must-revalidate"
-        }
-      ]
-    },
-    {
-      "source": "/varian.html",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-store, no-cache, must-revalidate"
-        }
-      ]
-    },
-    {
-      "source": "/stok.html",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-store, no-cache, must-revalidate"
-        }
-      ]
-    }
-  ],
   "rewrites": [
-    {
-      "source": "/webhooks/:path*",
-      "destination": "http://167.99.229.51:2435/webhooks/:path*"
-    },
-    {
-      "source": "/r/:path*",
-      "destination": "http://167.99.229.51:2435/r/:path*"
-    },
-    {
-      "source": "/api/:path*",
-      "destination": "http://167.99.229.51:2435/api/:path*"
-    }
+    { "source": "/webhooks/:path*", "destination": "http://networkingnode.fkri-tech.biz.id:2127/webhooks/:path*" },
+    { "source": "/r/:path*", "destination": "http://networkingnode.fkri-tech.biz.id:2127/r/:path*" },
+    { "source": "/api/:path*", "destination": "http://networkingnode.fkri-tech.biz.id:2127/api/:path*" }
   ]
 }
