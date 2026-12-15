@@ -191,6 +191,7 @@
   <button data-tab="grupkatalog">📁 Grup Katalog</button>
   <button data-tab="link">🔗 Link</button>
   <button data-tab="reseller">🤝 Reseller</button>
+  <button data-tab="referral">🎁 Referral</button>
   <button data-tab="website">🌐 Website</button>
 </nav>
 <main>
@@ -532,6 +533,19 @@
       <p class="muted">Permintaan penarikan dari panel reseller (tab 💰 Dompet). Saldo reseller sudah dipotong saat permintaan dikirim — Anggara transfer MANUAL ke rekening/e-wallet di bawah, lalu klik "Tandai dibayar" (opsional: tulis catatan, mis. bukti transfer). Janji proses: maks 24 jam sejak diminta.</p>
       <div class="flex"><button class="btn sm" id="wdFilterPending" onclick="loadResellerWithdrawals('requested')">⏳ Menunggu</button><button class="btn sm ghost" id="wdFilterAll" onclick="loadResellerWithdrawals('all')">📜 Riwayat</button><button class="btn sm ghost" onclick="loadResellerWithdrawals(window._wdFilter||'requested')">↻ Muat ulang</button></div>
       <div id="resellerWithdrawals" style="margin-top:8px"><p class="muted">Memuat…</p></div>
+    </div>
+  </section>
+  <!-- REFERRAL — RONDE 150 -->
+  <section id="tab-referral">
+    <div class="card">
+      <h2><span class="dot" style="background:linear-gradient(135deg,#f59e0b,#ef4444)"></span>🎁 Referral Telegram</h2>
+      <p class="muted">Pengguna bot utama mengajak teman lewat link referral pribadinya (menu 🎁 Referral di bot). Komisi masuk ke saldo dompet pengundang tiap transaksi sukses orang yang diajak; transaksi cancel/refund komisinya ditarik kembali. Ketentuan persentase hanya tampil di menu Terminologi bot.</p>
+      <div class="flex"><button class="btn ghost" onclick="loadReferrals()">↻ Muat ulang</button></div>
+      <div id="referrals"><p class="muted">Memuat…</p></div>
+      <h3>💸 Penarikan Saldo Referral</h3>
+      <p class="muted">Pengajuan tarik dari menu Referral bot (minimal Rp10.500, biaya Rp500 — yang ditransfer jumlah diajukan dikurangi biaya). Saldo referral pengguna sudah berkurang saat pengajuan. Transfer MANUAL ke nomor rekening + E-Wallet/M-banking di bawah, lalu klik "Tandai dibayar". "Tolak" mengembalikan saldo referral pengguna.</p>
+      <div class="flex"><button class="btn sm" id="refWdPending" onclick="loadReferralWithdrawals('requested')">⏳ Menunggu</button><button class="btn sm ghost" id="refWdAll" onclick="loadReferralWithdrawals('all')">📜 Riwayat</button></div>
+      <div id="referralWithdrawals" style="margin-top:8px"><p class="muted">Memuat…</p></div>
     </div>
   </section>
   <!-- WEBSITE — RONDE 92 -->
@@ -929,6 +943,7 @@ document.querySelectorAll('#tabs button').forEach(b=>{
     if(b.dataset.tab==='grupkatalog') loadGrupKatalog();
     if(b.dataset.tab==='link') loadLinks();
     if(b.dataset.tab==='reseller') loadResellers();
+    if(b.dataset.tab==='referral') loadReferrals();
     if(b.dataset.tab==='website') loadWebsiteTab();
   };
 });
@@ -3568,6 +3583,61 @@ async function loadWalletTx(buyerId){
 // (header x-admin-token). Password & token bot TIDAK PERNAH dirender.
 // UI wallet/withdrawal dibuat di ronde 117 (loadResellerWithdrawals +
 // markWithdrawalPaid di bawah) — v1 (ronde 69) memang belum punya.
+// Ronde 150: daftar referral (GET /api/admin/referrals).
+async function loadReferrals(){
+  const box = document.getElementById('referrals'); if(!box) return;
+  box.innerHTML = '<p class="muted">Memuat…</p>';
+  try{
+    const d = await api('/admin/referrals');
+    hideTokenBanner();
+    const rows = (d && d.referrals) || [];
+    const t = (d && d.totals) || {};
+    if(!rows.length){ box.innerHTML = '<p class="muted">Belum ada pengguna yang membuka menu Referral.</p>'; return; }
+    const rp = (n)=>'Rp' + Number(n||0).toLocaleString('id-ID');
+    let html = '<p class="muted">Total: ' + Number(t.inviters||0) + ' pengundang · ' + Number(t.invited||0) + ' orang diajak · ' + Number(t.successCount||0) + ' transaksi sukses · komisi ' + rp(t.totalCommission) + '</p>';
+    html += '<table><thead><tr><th>ID Telegram</th><th>Kode</th><th>Diajak</th><th>Transaksi sukses</th><th>Total komisi</th><th>Saldo referral</th></tr></thead><tbody>';
+    for(const r of rows){
+      html += '<tr><td>' + esc(r.telegram_id) + '</td><td>' + esc(r.code) + '</td><td>' + Number(r.invited||0) + '</td><td>' + Number(r.success_count||0) + 'x</td><td>' + rp(r.total_commission) + '</td><td>' + rp(r.referral_balance) + '</td></tr>';
+    }
+    html += '</tbody></table>';
+    box.innerHTML = html;
+  }catch(e){ box.innerHTML = '<div class="err">❌ Gagal memuat referral: ' + esc(e.message) + '</div>'; }
+  loadReferralWithdrawals(window._refWdFilter || 'requested');
+}
+async function loadReferralWithdrawals(status){
+  const st = status || 'requested';
+  window._refWdFilter = st;
+  const box = document.getElementById('referralWithdrawals'); if(!box) return;
+  const fp = document.getElementById('refWdPending'); const fa = document.getElementById('refWdAll');
+  if(fp) fp.className = 'btn sm' + (st === 'requested' ? '' : ' ghost');
+  if(fa) fa.className = 'btn sm' + (st === 'all' ? '' : ' ghost');
+  box.innerHTML = '<p class="muted">Memuat…</p>';
+  try{
+    const d = await api('/admin/referral-withdrawals?status=' + encodeURIComponent(st));
+    hideTokenBanner();
+    const rows = (d && d.withdrawals) || [];
+    if(!rows.length){ box.innerHTML = '<p class="muted">' + (st === 'requested' ? 'Tidak ada penarikan yang menunggu.' : 'Belum ada penarikan.') + '</p>'; return; }
+    let html = '<table><thead><tr><th>#</th><th>ID Telegram</th><th>Diajukan</th><th>Biaya</th><th>Ditransfer</th><th>Nomor rekening + E-Wallet/M-banking</th><th>Status</th><th>Aksi</th></tr></thead><tbody>';
+    for(const w of rows){
+      const aksi = w.status === 'requested'
+        ? '<button class="btn sm" onclick="payReferralWithdrawal(' + Number(w.id) + ')">✅ Tandai dibayar</button> <button class="btn sm ghost" onclick="rejectReferralWithdrawal(' + Number(w.id) + ')">Tolak</button>'
+        : esc(w.note || '');
+      html += '<tr><td>' + Number(w.id) + '</td><td>' + esc(w.telegram_id) + '</td><td>' + rupiah(w.amount) + '</td><td>' + rupiah(w.fee) + '</td><td>' + rupiah(Number(w.amount||0) - Number(w.fee||0)) + '</td><td>' + esc(w.destination) + '</td><td>' + esc(w.status) + '</td><td>' + aksi + '</td></tr>';
+    }
+    html += '</tbody></table>';
+    box.innerHTML = html;
+  }catch(e){ box.innerHTML = '<div class="err">❌ Gagal memuat penarikan referral: ' + esc(e.message) + '</div>'; }
+}
+async function payReferralWithdrawal(id){
+  if(!confirm('Sudah transfer manual penarikan #' + id + '? Tandai dibayar.')) return;
+  try{ await api('/admin/referral-withdrawals/' + id + '/pay', { method:'POST', body:JSON.stringify({}) }); toast('Penarikan #' + id + ' ditandai dibayar.'); loadReferrals(); }
+  catch(e){ toast('❌ ' + e.message); }
+}
+async function rejectReferralWithdrawal(id){
+  if(!confirm('Tolak penarikan #' + id + '? Saldo referral pengguna dikembalikan.')) return;
+  try{ await api('/admin/referral-withdrawals/' + id + '/reject', { method:'POST', body:JSON.stringify({}) }); toast('Penarikan #' + id + ' ditolak, saldo dikembalikan.'); loadReferrals(); }
+  catch(e){ toast('❌ ' + e.message); }
+}
 async function loadResellers(){
   try{
     const d = await api('/admin/resellers');
