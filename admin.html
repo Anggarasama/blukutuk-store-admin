@@ -1202,6 +1202,7 @@ function renderProductsList(){
         ${keyWarn}
         ${p.image_url?`<p><img src="${esc(p.image_url)}" alt="" style="max-width:120px;max-height:80px;border:1px solid var(--border);border-radius:8px" onerror="this.style.display='none'"></p>`:''}
         ${desc?`<p class="muted">${channel==='telegram'?'✈️ Deskripsi Telegram':'📱 Deskripsi WhatsApp'}: ${esc(desc)}</p>`:''}
+        ${Number(p.after_delivery_enabled||0)===1?`<p class="muted" style="font-size:12px;margin:2px 0 0">📩 Teks tambahan setelah pengiriman aktif (level produk)${(p.after_delivery_text||'').trim()?'':' (pakai teks default)'}</p>`:''}
         <details><summary style="font-size:12px;color:var(--muted)">📝 Template pengiriman produk (dipakai kalau varian tidak punya template sendiri)</summary>
           <textarea data-ptpl="${p.id}" placeholder="Contoh:&#10;📧 Email: {{email}}&#10;🔑 Password: {{password}}">${esc(p.delivery_template||'')}</textarea>
           <div class="flex" style="margin-top:6px"><button class="btn sm" onclick="saveProductTemplate(${p.id})">💾 Simpan Template Produk</button></div>
@@ -1699,6 +1700,9 @@ function editProduct(id){
       <textarea id="pfDescTg">${esc(p.description_tg||p.description||'')}</textarea>
       <label>Template pengiriman produk (dipakai kalau varian tidak punya template sendiri — kosongkan untuk pakai template bawaan; variabel: {{email}} {{password}} {{password_panel}} {{link}} {{time}} {{kode}} {{nama_produk}} {{durasi}})</label>
       <textarea id="pfTpl" placeholder="Contoh:&#10;{{nama_produk}} — {{durasi}}&#10;Kode pesanan: {{kode}}">${esc(p.delivery_template||'')}</textarea>
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfAfterDeliveryEnabled" ${Number(p.after_delivery_enabled||0)===1?'checked':''}> 📩 Kirim teks tambahan setelah pengiriman (bubble terpisah sesudah data akun/struk — level produk, dipakai bila varian tidak mengaktifkan teks tambahannya sendiri)</label>
+      <label>Teks tambahan setelah pengiriman — produk (pakai {{kode}} {{username}} {{password_panel}} {{panel_url}} {{email}} {{link}} {{ram}} {{egg}} {{expiry}} {{time}} — kosongkan untuk pakai teks default di tab Teks &amp; Menu)</label>
+      <textarea id="pfAfterDeliveryText" placeholder="Contoh:&#10;📸 Upload bukti login (SS) di sini ya Kak:&#10;https://blukutuk-store-ss-login.vercel.app/?order={{kode}}&#10;&#10;Jika ada masalah, hubungi admin ya Kak.">${esc(p.after_delivery_text||'')}</textarea>
       <label>Supplier Product ID / Service ID (kosongkan kalau manual)</label>
       <input id="pfSpid" value="${esc(p.supplier_product_id||'')}">
       <label>Link (untuk OTP — dipakai {{link}} di template kalau stok tidak punya link sendiri; kosongkan kalau tidak pakai)</label>
@@ -1763,6 +1767,9 @@ async function saveProductForm(id){
     // Ronde 124: flag maintenance produk (manual, tanpa auto-detect).
     maintenance: document.getElementById('pfMaintenance').checked,
     shared_stock: document.getElementById('pfSharedStock').checked,
+    // Ronde 144: teks tambahan level produk.
+    after_delivery_enabled: document.getElementById('pfAfterDeliveryEnabled').checked,
+    after_delivery_text: document.getElementById('pfAfterDeliveryText').value,
   };
   // Ronde 7c: produk SMM ikut menyimpan penugasan sub-grup/kategori.
   if(document.getElementById('pfCat').value === 'smm'){
