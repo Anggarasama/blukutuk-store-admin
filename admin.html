@@ -192,6 +192,7 @@
   <button data-tab="link">🔗 Link</button>
   <button data-tab="reseller">🤝 Reseller</button>
   <button data-tab="referral">🎁 Referral</button>
+  <button data-tab="voucher">🎟️ Voucher</button>
   <button data-tab="website">🌐 Website</button>
 </nav>
 <main>
@@ -546,6 +547,42 @@
       <p class="muted">Pengajuan tarik dari menu Referral bot (minimal Rp10.500, biaya Rp500 — yang ditransfer jumlah diajukan dikurangi biaya). Saldo referral pengguna sudah berkurang saat pengajuan. Transfer MANUAL ke nomor rekening + E-Wallet/M-banking di bawah, lalu klik "Tandai dibayar". "Tolak" mengembalikan saldo referral pengguna.</p>
       <div class="flex"><button class="btn sm" id="refWdPending" onclick="loadReferralWithdrawals('requested')">⏳ Menunggu</button><button class="btn sm ghost" id="refWdAll" onclick="loadReferralWithdrawals('all')">📜 Riwayat</button></div>
       <div id="referralWithdrawals" style="margin-top:8px"><p class="muted">Memuat…</p></div>
+    </div>
+  </section>
+  <!-- VOUCHER — RONDE 154 -->
+  <section id="tab-voucher">
+    <div class="card">
+      <h2><span class="dot" style="background:linear-gradient(135deg,#ec4899,#8b5cf6)"></span>🎟️ Voucher / Promo</h2>
+      <p class="muted">Kode voucher bisa dipakai buyer di bot Telegram utama, WhatsApp, dan website (bot reseller tidak). Pemakaian tercatat saat order DIBAYAR; order cancel/refund penuh mengembalikan kuota. Komisi referral dihitung dari harga sesudah diskon.</p>
+      <h3>➕ Buat / Ubah Voucher</h3>
+      <div class="row">
+        <div><label>Kode *</label><input id="vcCode" placeholder="PROMO10" autocomplete="off"></div>
+        <div><label>Jenis diskon</label><select id="vcType"><option value="percent">Persen (%)</option><option value="fixed">Nominal (Rp)</option></select></div>
+        <div><label>Nilai *</label><input id="vcValue" type="number" min="1" placeholder="10"></div>
+        <div><label>Maks diskon persen (Rp, kosong = tanpa cap)</label><input id="vcMaxDiscount" type="number" min="0" placeholder="20000"></div>
+      </div>
+      <div class="row">
+        <div><label>Minimal belanja (Rp, 0 = bebas)</label><input id="vcMinPurchase" type="number" min="0" value="0"></div>
+        <div><label>Kuota total (kosong = tanpa batas)</label><input id="vcMaxUses" type="number" min="0" placeholder="100"></div>
+        <div><label>Batas per pengguna (0 = tanpa batas)</label><input id="vcPerUser" type="number" min="0" value="1"></div>
+        <div><label>Aktif</label><select id="vcEnabled"><option value="1">Aktif</option><option value="0">Nonaktif</option></select></div>
+      </div>
+      <div class="row">
+        <div><label>Mulai berlaku</label><input id="vcStartsAt" type="datetime-local"></div>
+        <div><label>Berakhir</label><input id="vcExpiresAt" type="datetime-local"></div>
+        <div><label>Kategori (pisah koma, kosong = semua)</label><input id="vcCategories" placeholder="digital, smm, panel" autocomplete="off"></div>
+        <div><label>ID produk (pisah koma, kosong = semua)</label><input id="vcProductIds" placeholder="1, 7, 22" autocomplete="off"></div>
+      </div>
+      <div class="flex" style="margin-top:8px">
+        <button class="btn" id="vcSaveBtn" onclick="saveVoucher()">💾 Simpan Voucher</button>
+        <button class="btn ghost" onclick="resetVoucherForm()">↺ Form Baru</button>
+        <button class="btn ghost" onclick="loadVouchers()">↻ Muat ulang</button>
+      </div>
+      <div id="vcStatus" class="muted" style="margin-top:6px"></div>
+      <h3>🎟️ Daftar Voucher</h3>
+      <div id="vouchers"><p class="muted">Memuat…</p></div>
+      <h3>🧾 Riwayat Pemakaian</h3>
+      <div id="voucherRedemptions"><p class="muted">Memuat…</p></div>
     </div>
   </section>
   <!-- WEBSITE — RONDE 92 -->
@@ -944,6 +981,7 @@ document.querySelectorAll('#tabs button').forEach(b=>{
     if(b.dataset.tab==='link') loadLinks();
     if(b.dataset.tab==='reseller') loadResellers();
     if(b.dataset.tab==='referral') loadReferrals();
+    if(b.dataset.tab==='voucher') loadVouchers();
     if(b.dataset.tab==='website') loadWebsiteTab();
   };
 });
@@ -3583,6 +3621,109 @@ async function loadWalletTx(buyerId){
 // (header x-admin-token). Password & token bot TIDAK PERNAH dirender.
 // UI wallet/withdrawal dibuat di ronde 117 (loadResellerWithdrawals +
 // markWithdrawalPaid di bawah) — v1 (ronde 69) memang belum punya.
+// Ronde 154: voucher/promo (GET/POST/PUT /api/admin/vouchers).
+let _voucherEditId = null;
+function voucherScopeText(raw){
+  try{ const a = JSON.parse(raw || '[]'); return Array.isArray(a) && a.length ? a.join(', ') : 'semua'; }
+  catch(e){ return 'semua'; }
+}
+async function loadVouchers(){
+  const box = document.getElementById('vouchers'); if(!box) return;
+  const rbox = document.getElementById('voucherRedemptions');
+  try{
+    const d = await api('/admin/vouchers');
+    const rows = (d && d.vouchers) || [];
+    window._vouchers = rows;
+    if(!rows.length){ box.innerHTML = '<p class="muted">Belum ada voucher. Buat yang pertama di form atas ya.</p>'; }
+    else{
+      let html = '<table><thead><tr><th>Kode</th><th>Diskon</th><th>Terpakai</th><th>Per pengguna</th><th>Berlaku</th><th>Cakupan</th><th>Status</th><th></th></tr></thead><tbody>';
+      for(const v of rows){
+        const disc = v.type === 'percent' ? (v.value + '%' + (v.max_discount ? ' maks ' + rupiah(v.max_discount) : '')) : rupiah(v.value);
+        const quota = (v.max_uses == null || Number(v.max_uses) <= 0) ? (v.used_count + ' / ∞') : (v.used_count + ' / ' + v.max_uses);
+        const period = [v.starts_at ? String(v.starts_at).slice(0,16).replace('T',' ') : 'sekarang', v.expires_at ? String(v.expires_at).slice(0,16).replace('T',' ') : 'tanpa akhir'].join(' → ');
+        const scope = 'kategori: ' + voucherScopeText(v.eligible_categories) + ' · produk: ' + voucherScopeText(v.eligible_product_ids);
+        html += '<tr><td class="mono"><b>' + esc(v.code) + '</b>' + (Number(v.min_purchase) > 0 ? '<br><span class="muted">min ' + rupiah(v.min_purchase) + '</span>' : '') + '</td>'
+          + '<td>' + esc(disc) + '</td><td>' + esc(quota) + '</td>'
+          + '<td>' + (Number(v.per_user_limit) === 0 ? '∞' : esc(v.per_user_limit ?? 1)) + '</td>'
+          + '<td>' + esc(period) + '</td><td>' + esc(scope) + '</td>'
+          + '<td>' + (Number(v.enabled) === 1 ? '✅ Aktif' : '⛔ Nonaktif') + '</td>'
+          + '<td><button class="btn sm ghost" onclick="editVoucher(' + v.id + ')">✏️ Ubah</button> '
+          + '<button class="btn sm ghost" onclick="toggleVoucher(' + v.id + ',' + (Number(v.enabled) === 1 ? 0 : 1) + ')">' + (Number(v.enabled) === 1 ? 'Nonaktifkan' : 'Aktifkan') + '</button></td></tr>';
+      }
+      box.innerHTML = html + '</tbody></table>';
+    }
+    const reds = (d && d.redemptions) || [];
+    if(rbox){
+      if(!reds.length) rbox.innerHTML = '<p class="muted">Belum ada pemakaian voucher.</p>';
+      else{
+        let html = '<table><thead><tr><th>Order</th><th>Kode</th><th>Pengguna</th><th>Channel</th><th>Diskon</th><th>Status</th><th>Waktu</th></tr></thead><tbody>';
+        for(const r of reds){
+          html += '<tr><td class="mono">' + esc(r.order_code) + '</td><td class="mono">' + esc(r.voucher_code) + '</td>'
+            + '<td>' + esc(r.buyer_contact || r.buyer_key || '-') + '</td><td>' + esc(r.channel || '-') + '</td>'
+            + '<td>' + rupiah(r.discount) + '</td><td>' + esc(r.status) + '</td>'
+            + '<td>' + esc(String(r.created_at || '').slice(0,16)) + '</td></tr>';
+        }
+        rbox.innerHTML = html + '</tbody></table>';
+      }
+    }
+  }catch(e){ box.innerHTML = '<p class="muted">Gagal memuat voucher: ' + esc(e.message) + '</p>'; }
+}
+function resetVoucherForm(){
+  _voucherEditId = null;
+  for(const id of ['vcCode','vcValue','vcMaxDiscount','vcMaxUses','vcStartsAt','vcExpiresAt','vcCategories','vcProductIds']){
+    const el = document.getElementById(id); if(el) el.value = '';
+  }
+  document.getElementById('vcType').value = 'percent';
+  document.getElementById('vcMinPurchase').value = '0';
+  document.getElementById('vcPerUser').value = '1';
+  document.getElementById('vcEnabled').value = '1';
+  document.getElementById('vcStatus').textContent = '';
+}
+function editVoucher(id){
+  const v = (window._vouchers || []).find(x => Number(x.id) === Number(id));
+  if(!v) return;
+  _voucherEditId = v.id;
+  const set = (elId, val) => { const el = document.getElementById(elId); if(el) el.value = val ?? ''; };
+  const toLocal = (iso) => iso ? String(iso).slice(0,16) : '';
+  set('vcCode', v.code); set('vcType', v.type); set('vcValue', v.value);
+  set('vcMaxDiscount', v.max_discount || ''); set('vcMinPurchase', v.min_purchase || 0);
+  set('vcMaxUses', v.max_uses || ''); set('vcPerUser', v.per_user_limit ?? 1);
+  set('vcEnabled', Number(v.enabled) === 1 ? '1' : '0');
+  set('vcStartsAt', toLocal(v.starts_at)); set('vcExpiresAt', toLocal(v.expires_at));
+  set('vcCategories', voucherScopeText(v.eligible_categories) === 'semua' ? '' : voucherScopeText(v.eligible_categories));
+  set('vcProductIds', voucherScopeText(v.eligible_product_ids) === 'semua' ? '' : voucherScopeText(v.eligible_product_ids));
+  document.getElementById('vcStatus').textContent = 'Mengubah voucher ' + v.code + ' — simpan untuk menerapkan.';
+  document.getElementById('vcCode').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+async function saveVoucher(){
+  const val = (id) => document.getElementById(id).value;
+  const body = {
+    code: val('vcCode'), type: val('vcType'), value: Number(val('vcValue')),
+    max_discount: val('vcMaxDiscount') === '' ? null : Number(val('vcMaxDiscount')),
+    min_purchase: Number(val('vcMinPurchase') || 0),
+    max_uses: val('vcMaxUses') === '' ? null : Number(val('vcMaxUses')),
+    per_user_limit: Number(val('vcPerUser') || 0),
+    enabled: val('vcEnabled') === '1',
+    starts_at: val('vcStartsAt') || null,
+    expires_at: val('vcExpiresAt') || null,
+    eligible_categories: val('vcCategories'),
+    eligible_product_ids: val('vcProductIds'),
+  };
+  const status = document.getElementById('vcStatus');
+  try{
+    if(_voucherEditId) await api('/admin/vouchers/' + _voucherEditId, { method: 'PUT', body: JSON.stringify(body) });
+    else await api('/admin/vouchers', { method: 'POST', body: JSON.stringify(body) });
+    status.textContent = '✅ Voucher tersimpan.';
+    resetVoucherForm();
+    await loadVouchers();
+  }catch(e){ status.textContent = '❌ ' + e.message; }
+}
+async function toggleVoucher(id, enabled){
+  try{
+    await api('/admin/vouchers/' + id, { method: 'PUT', body: JSON.stringify({ enabled: !!enabled }) });
+    await loadVouchers();
+  }catch(e){ document.getElementById('vcStatus').textContent = '❌ ' + e.message; }
+}
 // Ronde 150: daftar referral (GET /api/admin/referrals).
 async function loadReferrals(){
   const box = document.getElementById('referrals'); if(!box) return;
