@@ -50,15 +50,15 @@
   "rewrites": [
     {
       "source": "/webhooks/:path*",
-      "destination": "http://networkingnode.fkri-tech.biz.id:2127/webhooks/:path*"
+      "destination": "http://64.227.141.64:2127/webhooks/:path*"
     },
     {
       "source": "/r/:path*",
-      "destination": "http://networkingnode.fkri-tech.biz.id:2127/r/:path*"
+      "destination": "http://64.227.141.64:2127/r/:path*"
     },
     {
       "source": "/api/:path*",
-      "destination": "http://networkingnode.fkri-tech.biz.id:2127/api/:path*"
+      "destination": "http://64.227.141.64:2127/api/:path*"
     }
   ]
 }
