@@ -3852,7 +3852,7 @@ function renderResellers(){
       <td>${Number(r.orders_count||0)}</td>
       <td>${rupiah(r.total_margin)}</td>
       <td>${Number(r.enabled) ? '<span class="badge ok">Aktif</span>' : '<span class="badge bad">Nonaktif</span>'}</td>
-      <td><button class="btn sm" onclick="openResellerDetail(${Number(r.id)})">👁️ Pantau</button> <button class="btn sm ghost" onclick="toggleReseller(${Number(r.id)})">${Number(r.enabled)?'⏸️ Nonaktifkan':'▶️ Aktifkan'}</button> <button class="btn sm ghost" onclick="changeResellerPassword(${Number(r.id)})">🔑 Ganti Password</button></td></tr>`;
+      <td><button class="btn sm" onclick="openResellerDetail(${Number(r.id)})">👁️ Pantau</button> <button class="btn sm ghost" onclick="toggleReseller(${Number(r.id)})">${Number(r.enabled)?'⏸️ Nonaktifkan':'▶️ Aktifkan'}</button> <button class="btn sm ghost" onclick="changeResellerPassword(${Number(r.id)})">🔑 Ganti Password</button> <button class="btn sm ghost" onclick="openResellerDetail(${Number(r.id)}, true)">💰 Sesuaikan Saldo</button></td></tr>`;
   }).join('')+'</table>';
   } finally { _restoreScroll(_sk); }
 }
@@ -3898,7 +3898,7 @@ async function changeResellerPassword(id){
     toast('Password reseller "'+(r.name||r.username)+'" diganti. Semua sesi login reseller itu ikut diputus — beri tahu password barunya lewat chat pribadi.');
   }catch(e){ toast(e.message); }
 }
-async function openResellerDetail(id){
+async function openResellerDetail(id, focusWallet){
   const box = document.getElementById('resellerDetail'); if(!box) return;
   box.innerHTML = '<p class="muted">Memuat order reseller…</p>';
   box.scrollIntoView({behavior:'smooth', block:'start'});
@@ -3906,7 +3906,31 @@ async function openResellerDetail(id){
     const d = await api('/admin/resellers/'+id);
     hideTokenBanner();
     renderResellerDetail(d);
+    if(focusWallet){ const el = document.getElementById('walletAdjustAmount'); if(el){ el.scrollIntoView({behavior:'smooth', block:'center'}); el.focus(); } }
   }catch(e){ box.innerHTML = '<div class="err">❌ Gagal memuat: '+esc(e.message)+'</div>'; toast(e.message); }
+}
+// Ronde 160: sesuaikan saldo wallet reseller manual (tambah/kurang) —
+// mis. refund manual. Nominal selalu positif di form; tanda dari tombol.
+// Catatan wajib (audit). Kurang melebihi saldo ditolak server.
+async function adjustResellerWallet(id, sign){
+  const amtEl = document.getElementById('walletAdjustAmount');
+  const noteEl = document.getElementById('walletAdjustNote');
+  const errEl = document.getElementById('walletAdjustErr');
+  const showErr = (m)=>{ if(errEl){ errEl.style.display='block'; errEl.textContent=m; } toast(m); };
+  if(errEl) errEl.style.display = 'none';
+  const raw = String(amtEl && amtEl.value || '').replace(/[^0-9]/g, '');
+  const nominal = Math.floor(Number(raw));
+  if(!nominal || nominal <= 0) return showErr('Nominal harus lebih dari Rp0.');
+  const note = String(noteEl && noteEl.value || '').trim();
+  if(note.length < 3 || note.length > 200) return showErr('Catatan/alasan wajib diisi (3–200 karakter) untuk audit.');
+  const amount = sign < 0 ? -nominal : nominal;
+  if(!confirm((sign < 0 ? 'Kurangi' : 'Tambah') + ' saldo reseller ini sebesar ' + rupiah(nominal) + '?\nCatatan: ' + note)) return;
+  try{
+    const d = await api('/admin/resellers/'+Number(id)+'/wallet-adjust', {method:'POST', body: JSON.stringify({amount, note})});
+    toast('Saldo disesuaikan: ' + (amount >= 0 ? '+' : '−') + rupiah(Math.abs(amount)) + ' → saldo baru ' + rupiah(d.balance_after) + '.');
+    loadResellers();
+    openResellerDetail(id);
+  }catch(e){ showErr(e.message); }
 }
 function closeResellerDetail(){ const box = document.getElementById('resellerDetail'); if(box) box.innerHTML = ''; }
 function renderResellerDetail(d){
@@ -3918,6 +3942,19 @@ function renderResellerDetail(d){
     + '<p class="muted">Status bot: '+resellerBotBadge(r)+botUser+' · Saldo wallet: <b>'+rupiah(r.wallet_balance)+'</b> · Order: <b>'+Number(r.orders_count||0)+'</b> · Total margin: <b>'+rupiah(r.total_margin)+'</b> · Akun: '+(Number(r.enabled)?'<span class="badge ok">Aktif</span>':'<span class="badge bad">Nonaktif</span>')
     + ' · 🔗 SS Login: '+(r.ss_login_url_mode==='custom' ? 'Custom — <span class="mono">'+esc(r.ss_login_url||'')+'</span>' : 'Default (Blukutuk)')+'</p>'
     + '<div class="flex" style="margin-bottom:8px"><button class="btn sm ghost" onclick="closeResellerDetail()">← Kembali ke Daftar</button><button class="btn sm ghost" onclick="openResellerDetail('+Number(r.id)+')">↻ Muat ulang</button></div>'
+    + '<h4>💰 Sesuaikan Saldo Wallet (manual)</h4>'
+    + '<p class="muted">Tambah/kurang saldo dompet margin reseller ini, mis. untuk refund manual. Catatan wajib dan tercatat di riwayat audit di bawah. Pengurangan tidak boleh melebihi saldo saat ini ('+rupiah(r.wallet_balance)+'). Penyesuaian tidak dihitung sebagai margin order.</p>'
+    + '<div class="row"><div><label>Nominal (Rp)</label><input id="walletAdjustAmount" inputmode="numeric" placeholder="Contoh: 1000" autocomplete="off"></div>'
+    + '<div><label>Catatan/alasan (wajib)</label><input id="walletAdjustNote" maxlength="200" placeholder="Contoh: refund manual order BLK-…" autocomplete="off"></div></div>'
+    + '<div id="walletAdjustErr" class="err" style="display:none"></div>'
+    + '<div class="flex" style="margin:8px 0"><button class="btn sm" onclick="adjustResellerWallet('+Number(r.id)+', 1)">➕ Tambah Saldo</button><button class="btn sm ghost" onclick="adjustResellerWallet('+Number(r.id)+', -1)">➖ Kurangi Saldo</button></div>'
+    + '<h4>📜 Riwayat Penyesuaian Saldo</h4>'
+    + ((d.adjustments||[]).length
+      ? '<table><tr><th>Waktu (UTC)</th><th>Nominal</th><th>Saldo Sebelum</th><th>Saldo Sesudah</th><th>Catatan</th></tr>'+(d.adjustments||[]).map(a=>`<tr>
+        <td>${esc(a.created_at||'')}</td><td>${Number(a.amount)>=0?'+':'−'}${rupiah(Math.abs(Number(a.amount)||0))}</td>
+        <td>${rupiah(a.balance_before)}</td><td>${rupiah(a.balance_after)}</td><td>${esc(a.note||'-')}</td></tr>`).join('')+'</table>'
+      : '<p class="muted">Belum ada penyesuaian saldo manual.</p>')
+    + '<h4>🛒 Order Terbaru</h4>'
     + (orders.length
       ? '<table><tr><th>Kode Order</th><th>Produk</th><th>Varian</th><th>Total</th><th>Margin</th><th>Status</th><th>Tanggal</th><th>Kontak Buyer</th></tr>'+orders.map(o=>`<tr>
         <td class="mono">${esc(o.code)}</td><td>${esc(o.product_name||'-')}</td><td>${esc(o.variant_name||'-')}</td>
