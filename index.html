@@ -145,6 +145,13 @@
 
   /* ---------- Ronde 14: toolbar cari Produk (sticky) + halus ---------- */
   .prod-toolbar{position:sticky;top:65px;z-index:15;background:var(--surface);padding:10px 0 8px;border-bottom:1px solid var(--border)}
+  /* Ronde 167: search tab Integrasi (sticky di bawah nav). Kartu integrasi
+     overflow visible supaya sticky jalan; ::before diberi radius atas. */
+  #tab-integrasi .card{overflow:visible}
+  #tab-integrasi .card::before{border-radius:20px 20px 0 0}
+  .int-search{position:sticky;top:65px;z-index:15;background:var(--surface);padding:10px 0 8px;margin-top:10px;border-bottom:1px solid var(--border)}
+  .int-search input{flex:1 1 auto;min-width:0}
+  .int-search-empty{padding:22px 10px;text-align:center;color:var(--muted);font-size:15px}
   #products{animation:prodListIn .2s ease}
   @keyframes prodListIn{from{opacity:0}to{opacity:1}}
   /* ---------- Stok manual: angka saja ---------- */
@@ -430,7 +437,15 @@
       <h2><span class="dot" style="background:linear-gradient(135deg,#dc2626,#f59e0b)"></span>Integrasi — API Key</h2>
       <p class="muted">Semua kunci disimpan <b>di server (terenkripsi)</b>, tidak pernah di file HTML ini dan tidak pernah di-log. Nilai yang sudah tersimpan tampil sebagai <span class="mono">********</span> — ketik ulang hanya kalau mau mengganti. Tombol <b>Test</b> memeriksa koneksi ke tiap layanan.</p>
       <div class="note">⚠️ Jangan pernah kirim kunci apa pun lewat chat. Isi di sini saja. Telegram Bot Token dari @BotFather. Key Lhie dari Store Bot (ditampilkan sekali). Key iLinkin (<span class="mono">lk_live_…</span>) dari dashboard iLinkin (ditampilkan sekali). Key BuyMail setelah total deposit Rp100.000. Key Pterodactyl diawali <span class="mono">ptla_</span>.</div>
+      <div class="int-search">
+        <div class="flex" style="flex-wrap:nowrap">
+          <input id="intSearch" type="search" placeholder="Cari integrasi… (mis. token, QRIS, panel)" autocomplete="off" oninput="filterIntegrations()" onkeydown="if(event.key==='Escape')clearIntSearch()">
+          <button class="btn sm ghost" id="intSearchClear" onclick="clearIntSearch()" style="display:none" aria-label="Hapus pencarian">✕</button>
+        </div>
+        <p class="muted" id="intSearchCount" style="margin:6px 2px 0;font-size:13px"></p>
+      </div>
       <div id="integrations"><p class="muted">Memuat daftar kunci…</p></div>
+      <div class="int-search-empty" id="intSearchEmpty" style="display:none">🔍 Nggak ada yang cocok. Coba kata lain ya.</div>
       <div class="flex" style="margin-top:12px"><button class="btn green" onclick="saveIntegrations()">💾 Simpan Semua Integrasi</button></div>
       <p class="muted" id="webhookLast">Memuat status webhook…</p>
     </div>
@@ -3317,6 +3332,45 @@ const INT_KEYS = [
   {key:'claim_refill_enabled',label:'Klaim Refill — Sosmed (Aktif / Nonaktif)',secret:false},
   {key:'claim_panel_enabled',label:'Klaim — Panel Pterodactyl (Aktif / Nonaktif)',secret:false},
 ];
+// Ronde 167: search tab Integrasi — DISPLAY-ONLY. Baris yang tidak cocok
+// hanya display:none; input tetap di DOM, jadi saveIntegrations() (yang
+// membaca semua [data-int-key]) berperilaku persis seperti sebelumnya dan
+// field tersembunyi tidak pernah terhapus/kehilangan nilai.
+function intSearchAlias(key){
+  if(/^(nexapayz|averpay|duitku|gateway)_/.test(key)) return 'qris gateway pembayaran';
+  if(key.indexOf('pterodactyl_')===0) return 'panel';
+  if(key.indexOf('claim_')===0) return 'klaim garansi';
+  if(key.indexOf('low_balance_')===0) return 'saldo menipis alert';
+  if(key.indexOf('ss_')===0) return 'ss login';
+  if(key.indexOf('google_oauth')===0 || key.indexOf('recaptcha')===0) return 'website login captcha';
+  return '';
+}
+function filterIntegrations(){
+  const inp = document.getElementById('intSearch');
+  const q = (inp ? inp.value : '').trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  const labelByKey = {};
+  INT_KEYS.forEach(x=>{ labelByKey[x.key]=x.label; });
+  const rows = document.querySelectorAll('#integrations > div[id^="int-"]');
+  let shown = 0;
+  rows.forEach(row=>{
+    const key = row.id.slice(4);
+    const hay = (key + ' ' + (labelByKey[key]||'') + ' ' + intSearchAlias(key) + ' ' + row.textContent).toLowerCase();
+    const match = words.every(w=>hay.includes(w));
+    row.style.display = match ? '' : 'none';
+    if(match) shown++;
+  });
+  const count = document.getElementById('intSearchCount');
+  if(count) count.textContent = words.length ? (shown + ' field cocok') : (rows.length + ' field');
+  const empty = document.getElementById('intSearchEmpty');
+  if(empty) empty.style.display = (words.length && shown===0) ? '' : 'none';
+  const clear = document.getElementById('intSearchClear');
+  if(clear) clear.style.display = words.length ? '' : 'none';
+}
+function clearIntSearch(){
+  const inp = document.getElementById('intSearch');
+  if(inp){ inp.value=''; filterIntegrations(); inp.focus(); }
+}
 function renderIntegrations(list){
   // Ronde 19: jaga scroll saat daftar integrasi diganti.
   const _sk = _takeScrollCapture();
@@ -3417,6 +3471,7 @@ function renderIntegrations(list){
         <span class="muted" id="test-${esc(x.key)}" style="font-size:12px"></span>
       </div>`;
   }).join('');
+  filterIntegrations(); // Ronde 167: terapkan ulang query setelah render ulang
   } finally { _restoreScroll(_sk); }
 }
 async function loadIntegrations(){
