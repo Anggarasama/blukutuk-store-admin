@@ -348,12 +348,14 @@
         <button class="btn" onclick="syncSupplier('lhie')">↻ Sync Katalog Lhie</button>
         <button class="btn" onclick="syncSupplier('ilinkin')">↻ Sync Katalog iLinkin</button>
         <button class="btn" onclick="syncSupplier('sewabotorder')">↻ Sync Katalog SewaBotOrder</button>
+        <button class="btn" onclick="syncSupplier('ruangkuota')">↻ Sync Katalog Ruang Kuota</button>
         <button class="btn" onclick="syncSupplier('lollipop')">↻ Sync Layanan Lollipop</button>
         <button class="btn" onclick="syncSupplier('buzzerpanel')">↻ Sync Layanan BuzzerPanel</button>
         <button class="btn" onclick="syncSupplier('fireflazz')">↻ Sync Produk Fireflazz</button>
         <button class="btn ghost" onclick="loadSupplier('lhie')">Lihat Lhie</button>
         <button class="btn ghost" onclick="loadSupplier('ilinkin')">Lihat iLinkin</button>
         <button class="btn ghost" onclick="loadSupplier('sewabotorder')">Lihat SewaBotOrder</button>
+        <button class="btn ghost" onclick="loadSupplier('ruangkuota')">Lihat Ruang Kuota</button>
         <button class="btn ghost" onclick="loadSupplier('lollipop')">Lihat Lollipop</button>
         <button class="btn ghost" onclick="loadSupplier('buzzerpanel')">Lihat BuzzerPanel</button>
         <button class="btn ghost" onclick="loadSupplier('fireflazz')">Lihat Fireflazz</button>
@@ -381,6 +383,7 @@
         <li><b>Lhie:</b> order dibayar penuh dari saldo Lhie (IDR/USD, tidak bisa dibelah). Stok informasional, checkout recheck harga/stok. Pengiriman async (not_ready → processing → complete). Tombol “Cek Delivery” ada di detail pesanan.</li>
         <li><b>iLinkin:</b> App Premium (akun: Netflix/Spotify/Canva/ChatGPT/CapCut/YouTube) + NokTel (nomor sewaan). Beli lewat quote (berlaku 2 menit) → order; pengiriman async, dicek tiap 5 menit + tombol “Cek Delivery” di detail pesanan. Baris “Produk — Varian” di tab Supplier hanya referensi harga/modal — publish dari baris produk utama, lalu isi spid varian di Edit Varian. Webhook belum dipakai (polling saja).</li>
         <li><b>SewaBotOrder (ZYRO PREMIUM):</b> order dibayar dari saldo toko ZYRO + fee Rp150/akun (sudah termasuk harga sync). Isi API key di tab Integrasi + top up saldo dulu. Baris produk = grup (Jual ▶ membuat semua varian NONAKTIF, pilih sendiri yang diaktifkan); baris “Produk — Variasi” = Jual ▶ mengaktifkan variasi itu saja. Variasi invite (buyable=false) tidak disync sebagai sellable. Harga tiap varian di Edit Varian bisa <b>mode margin</b> (otomatis modal+margin tiap sync) atau <b>harga penuh manual</b> (sync tidak menimpa). Template pengiriman bisa pakai {{email}} {{password}} {{akun}}. Order gagal (saldo/stok kurang dll) ditahan + dicoba lagi tiap 5 menit / tombol Cek Delivery — tidak auto-refund.</li>
+        <li><b>Ruang Kuota:</b> pulsa/data/PLN/e-wallet. Untuk sekarang <b>hanya sync stok/harga</b> — order diproses <b>manual</b> oleh admin (buyer diminta nomor tujuan saat checkout, tandai selesai setelah diproses). Pembelian otomatis nonaktif sampai saldo siap + setting di Integrasi dinyalakan sendiri. Baris kategori = grup (Jual ▶ membuat semua varian NONAKTIF); baris produk = varian itu saja. Kategori selain AKRAB_V1/CIRCLE_V1 <b>belum terverifikasi</b> bisa dibeli via API. Harga per varian bisa mode margin atau harga penuh manual (Edit Varian).</li>
         <li><b>Lollipop:</b> SMM (Perfect Panel API v2). Rate supplier per 1000; harga jual di panel adalah per 100. Produk yang dipublish masuk menu Kebutuhan Sosmed (kategori smm).</li>
         <li><b>BuzzerPanel:</b> SMM kedua (Perfect Panel API v2, https://buzzerpanel.id/api/v2). Sama seperti Lollipop — rate per 1000, harga jual per 100, publish ke kategori smm. API key diisi di tab Integrasi.</li>
         <li><b>BuyMail:</b> Gmail, modal contoh Rp4.800/akun, live-check 10–30 detik, refund maks 2 jam (screenshot HP). API terbuka setelah total deposit Rp100.000.</li>
@@ -1234,8 +1237,8 @@ function renderProductsList(){
   const maxPage = Math.max(1, Math.ceil(shown.length / PROD_PAGE_SIZE));
   window._prodPage = Math.min(page, maxPage);
   const visible = shown.slice(0, window._prodPage * PROD_PAGE_SIZE);
-    const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', ilinkin:'iLinkin', sewabotorder:'SewaBotOrder / ZYRO', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Pterodactyl', pterodactyl_v2:'Panel Pterodactyl v2', pterodactyl_v3:'Panel Pterodactyl v3' };
-    const SUPPLIER_ORDER = ['manual','fireflazz','buymail','lhie','ilinkin','sewabotorder','lollipop','buzzerpanel','pterodactyl','pterodactyl_v2','pterodactyl_v3'];
+    const SUPPLIER_LABELS = { manual:'Manual (stok sendiri)', fireflazz:'Fireflazz (top-up game)', buymail:'BuyMail (Gmail)', lhie:'Lhie', ilinkin:'iLinkin', sewabotorder:'SewaBotOrder / ZYRO', ruangkuota:'Ruang Kuota', lollipop:'Lollipop (SMM)', buzzerpanel:'BuzzerPanel (SMM)', pterodactyl:'Panel Pterodactyl', pterodactyl_v2:'Panel Pterodactyl v2', pterodactyl_v3:'Panel Pterodactyl v3' };
+    const SUPPLIER_ORDER = ['manual','fireflazz','buymail','lhie','ilinkin','sewabotorder','ruangkuota','lollipop','buzzerpanel','pterodactyl','pterodactyl_v2','pterodactyl_v3'];
     const groups = {};
     for(const p of visible){ const g = p.supplier||'manual'; (groups[g]=groups[g]||[]).push(p); }
     // Hitungan per grup di judul memakai daftar tersaring (bukan halaman),
@@ -1747,7 +1750,7 @@ async function newProduct(){
 // riwayat, beli_confirm, catatan, dsb.), bukan deskripsi produk.
 // Simpan -> PUT /api/products/:id (guard kunci supplier berlaku: produk
 // supplier tidak bisa diaktifkan kalau key-nya kosong).
-const PRODUCT_SUPPLIERS = ['manual','lollipop','buzzerpanel','lhie','ilinkin','sewabotorder','buymail','fireflazz','pterodactyl','pterodactyl_v2','pterodactyl_v3'];
+const PRODUCT_SUPPLIERS = ['manual','lollipop','buzzerpanel','lhie','ilinkin','sewabotorder','ruangkuota','buymail','fireflazz','pterodactyl','pterodactyl_v2','pterodactyl_v3'];
 function editProduct(id){
   const p = (window._products||[]).find(x=>x.id===id); if(!p) return;
   const box = document.querySelector(`[data-pform="${id}"]`); if(!box) return;
@@ -3273,6 +3276,12 @@ const INT_KEYS = [
   // (Akses API -> Buat API Key, tampil sekali), diisi Anggara sendiri.
   {key:'sewabotorder_api_key',label:'SewaBotOrder API Key (ZYRO PREMIUM, Bearer — buat di bot toko: Akses API → Buat API Key)',secret:true},
   {key:'sewabotorder_base_url',label:'SewaBotOrder Base URL (default: https://sewabotorder.com/api/buyer/v1)',secret:false},
+  // Ronde 174: Ruang Kuota — key dari Pengaturan > Integrasi, diisi
+  // Anggara sendiri. Order manual; pembelian otomatis mati sampai
+  // ruangkuota_purchase_enabled diisi 1 sendiri (saldo siap).
+  {key:'ruangkuota_api_key',label:'Ruang Kuota API Key (Pengaturan > Integrasi)',secret:true},
+  {key:'ruangkuota_base_url',label:'Ruang Kuota Base URL (default: https://service.ruang-kuota.my.id)',secret:false},
+  {key:'ruangkuota_purchase_enabled',label:'Ruang Kuota pembelian OTOMATIS (1 = aktif; kosong/0 = order manual oleh admin — jangan aktifkan sebelum saldo siap)',secret:false},
   {key:'buymail_api_key',label:'BuyMail Simuru API Key',secret:true},
   {key:'buymail_base_url',label:'BuyMail Base URL',secret:false},
   {key:'buymail_webhook_secret',label:'BuyMail Webhook Secret',secret:true},
