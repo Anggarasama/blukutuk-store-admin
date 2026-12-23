@@ -1791,6 +1791,7 @@ function editProduct(id){
             <option value="smm" ${p.category==='smm'?'selected':''}>smm (Kebutuhan Sosmed)</option>
             <option value="panel" ${p.category==='panel'?'selected':''}>panel (Premium App)</option>
             <option value="topup" ${p.category==='topup'?'selected':''}>topup (Top up Game)</option>
+            <option value="internet" ${p.category==='internet'?'selected':''}>internet (Internet)</option>
           </select></div>
         <div><label>&nbsp;</label>
           <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" id="pfNoteReq" ${p.note_required?'checked':''}> Catatan wajib (pembeli wajib isi catatan)</label>
@@ -2868,7 +2869,7 @@ async function deleteLink(id){
 // ---------- GRUP KATALOG (ronde 23) ----------
 // Grup katalog dibaca bot langsung dari database — tambah/edit/hapus/
 // aktifkan di sini, katalog langsung berubah tanpa restart bot.
-const GRUPKAT_CATS = { digital:'Digital — akun premium', panel:'Panel — Pterodactyl', smm:'Sosmed — SMM', topup:'Top up Game' };
+const GRUPKAT_CATS = { digital:'Digital — akun premium', panel:'Panel — Pterodactyl', smm:'Sosmed — SMM', topup:'Top up Game', internet:'Internet — kuota/pulsa/PLN' };
 async function loadGrupKatalog(){
   try{
     const list = await api('/catalog-groups');
