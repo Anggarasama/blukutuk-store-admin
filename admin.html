@@ -332,8 +332,8 @@
   <section id="tab-dompet">
     <div class="card">
       <h2><span class="dot" style="background:linear-gradient(135deg,#059669,#84cc16)"></span>Dompet Buyer</h2>
-      <p class="muted">Saldo buyer (top-up QRIS → bayar pakai saldo). Admin bisa menambah / mengurangi saldo di sini — mis. refund atau hadiah — buyer langsung diberitahu lewat WhatsApp / Telegram yang ter-link. Klik satu baris untuk lihat riwayat transaksinya.</p>
-      <div class="flex"><button class="btn ghost" onclick="loadWallets()">↻ Muat ulang</button></div>
+      <p class="muted">Saldo buyer (top-up QRIS → bayar pakai saldo). Admin bisa menambah / mengurangi saldo di sini — mis. refund atau hadiah — buyer langsung diberitahu lewat WhatsApp / Telegram yang ter-link. Akun yang baru daftar web dan belum punya dompet juga tampil di sini (tanda “Daftar web · belum ada dompet”) — Atur Saldo akan membuatkan dompet web-nya. Klik Lihat untuk riwayat transaksinya.</p>
+      <div class="flex"><button class="btn ghost" onclick="loadWallets()">↻ Muat ulang</button><input id="walletSearch" type="search" placeholder="Cari nama / email / @username Telegram / identitas…" oninput="renderWallets()" style="flex:1;min-width:220px"></div>
       <div id="wallets"><p class="muted">Memuat…</p></div>
       <div id="walletDetail"></div>
     </div>
@@ -3596,28 +3596,54 @@ async function saveLeona(){
 }
 // Dompet — tambah / kurang saldo oleh admin (ronde 4)
 let walletListCache = [];
+// Ronde 192: label orang buat baris dompet — nama/email web + @username
+// Telegram bila ada, supaya refund tidak menebak dari potongan UUID.
+function walletPersonLabel(w){
+  const parts = [];
+  if(w && w.web_name) parts.push(String(w.web_name));
+  if(w && w.web_email) parts.push(String(w.web_email));
+  if(w && w.telegram_username) parts.push('@'+String(w.telegram_username).replace(/^@+/,''));
+  return parts.join(' · ');
+}
+function renderWallets(){
+  const q = String((document.getElementById('walletSearch')||{}).value||'').trim().toLowerCase().replace(/^@/,'');
+  const list = (walletListCache||[]).filter(w=>{
+    if(!q) return true;
+    const hay = [w.buyer_id, w.identities, w.web_name, w.web_email, w.web_phone,
+      w.telegram_username ? '@'+w.telegram_username : '', w.telegram_username]
+      .map(x=>String(x||'').toLowerCase()).join(' ');
+    return hay.includes(q);
+  });
+  document.getElementById('wallets').innerHTML = list.length
+    ? '<table><tr><th>Buyer</th><th>Username Telegram</th><th>Identitas (channel:id)</th><th>Saldo</th><th>Transaksi</th><th>Terakhir</th><th>Aksi</th></tr>'+list.map(w=>{
+      const uname = w.telegram_username ? String(w.telegram_username).replace(/^@+/,'') : '';
+      const person = [w.web_name, w.web_email].filter(Boolean).join(' · ');
+      return `<tr>
+        <td>${person ? esc(person)+'<br>' : ''}<span class="mono muted">${esc(String(w.buyer_id).slice(0,8))}…</span>${w.source==='web' ? '<br><span class="badge warn" data-web-badge="'+esc(w.buyer_id)+'">Daftar web · belum ada dompet</span>' : ''}</td>
+        <td>${uname ? '<a href="https://t.me/'+encodeURIComponent(uname)+'" target="_blank" rel="noopener">@'+esc(uname)+'</a>' : '-'}</td>
+        <td>${esc(w.identities||'-')}</td>
+        <td data-bal="${esc(w.buyer_id)}">${rupiah(w.balance)}</td>
+        <td data-txcount="${esc(w.buyer_id)}">${w.tx_count||0}</td>
+        <td>${esc(w.last_tx||'-')}</td>
+        <td><button class="btn sm" onclick="loadWalletTx('${esc(w.buyer_id)}')">Lihat</button> <button class="btn sm green" onclick="showWalletAdjust('${esc(w.buyer_id)}')">⚖️ Atur</button></td></tr>`;}).join('')+'</table>'
+    : '<p class="muted">'+((walletListCache||[]).length ? 'Tidak ada dompet/akun web yang cocok dengan pencarian.' : 'Belum ada dompet — dompet dibuat otomatis saat buyer pertama kali pakai .saldo / .deposit / .link.')+'</p>';
+}
 async function loadWallets(){
   try{
     const list = await api('/wallets');
     walletListCache = list || [];
     hideTokenBanner();
     document.getElementById('walletDetail').innerHTML = '';
-    document.getElementById('wallets').innerHTML = (list||[]).length
-      ? '<table><tr><th>Buyer</th><th>Identitas (channel:id)</th><th>Saldo</th><th>Transaksi</th><th>Terakhir</th><th>Aksi</th></tr>'+list.map(w=>`<tr>
-        <td class="mono">${esc(String(w.buyer_id).slice(0,8))}…</td>
-        <td>${esc(w.identities||'-')}</td>
-        <td data-bal="${esc(w.buyer_id)}">${rupiah(w.balance)}</td>
-        <td data-txcount="${esc(w.buyer_id)}">${w.tx_count||0}</td>
-        <td>${esc(w.last_tx||'-')}</td>
-        <td><button class="btn sm" onclick="loadWalletTx('${esc(w.buyer_id)}')">Lihat</button> <button class="btn sm green" onclick="showWalletAdjust('${esc(w.buyer_id)}')">⚖️ Atur</button></td></tr>`).join('')+'</table>'
-      : '<p class="muted">Belum ada dompet — dompet dibuat otomatis saat buyer pertama kali pakai .saldo / .deposit / .link.</p>';
+    renderWallets();
   }catch(e){ handleLoadError(e, 'wallets'); }
 }
 // Form tambah/kurang saldo satu buyer (dibuka dari tombol ⚖️ Atur).
 function showWalletAdjust(buyerId){
   const w = (walletListCache||[]).find(x=>String(x.buyer_id)===String(buyerId)) || {};
   const balance = Number(w.balance||0);
-  document.getElementById('walletDetail').innerHTML = '<h3>⚖️ Atur Saldo — <span class="mono">'+esc(String(buyerId).slice(0,8))+'…</span></h3>'
+  const person = walletPersonLabel(w);
+  document.getElementById('walletDetail').innerHTML = '<h3>⚖️ Atur Saldo — '+(person ? esc(person)+' ' : '')+'<span class="mono muted">'+esc(String(buyerId).slice(0,8))+'…</span></h3>'
+    + (w.source==='web' ? '<p><span class="badge warn">Daftar web · belum ada dompet</span> <span class="muted">Simpan penyesuaian akan membuatkan dompet web akun ini.</span></p>' : '')
     + '<p class="muted">Identitas: '+esc(w.identities||'-')+'</p>'
     + '<p>Saldo saat ini: <b id="adjCurrentBalance">'+rupiah(balance)+'</b></p>'
     + '<label>Jenis penyesuaian</label>'
@@ -3663,7 +3689,9 @@ async function submitWalletAdjust(buyerId){
     if(txCell) txCell.textContent = Number(txCell.textContent||0)+1;
     const cur = document.getElementById('adjCurrentBalance'); if(cur) cur.textContent = rupiah(d.balance_after);
     const w = (walletListCache||[]).find(x=>String(x.buyer_id)===String(buyerId));
-    if(w) w.balance = d.balance_after;
+    if(w){ w.balance = d.balance_after; w.tx_count = Number(w.tx_count||0)+1; if(w.source==='web') w.source='wallet'; }
+    const badge = document.querySelector('[data-web-badge="'+CSS.escape(buyerId)+'"]');
+    if(badge) badge.remove();
     loadWalletTx(buyerId);
   }catch(e){ toast(e.message); }
 }
@@ -3671,7 +3699,10 @@ const WALLET_KIND_LABEL = { deposit:'Top-up', payment:'Bayar pesanan', adjustmen
 async function loadWalletTx(buyerId){
   try{
     const d = await api('/wallets/'+encodeURIComponent(buyerId)+'/transactions');
-    document.getElementById('walletDetail').innerHTML = '<h3>Riwayat — <span class="mono">'+esc(buyerId)+'</span> (saldo: '+rupiah(d.balance)+')</h3>'
+    const w = (walletListCache||[]).find(x=>String(x.buyer_id)===String(buyerId)) || {};
+    const person = walletPersonLabel(w);
+    document.getElementById('walletDetail').innerHTML = '<h3>Riwayat — '+(person ? esc(person)+' ' : '')+'<span class="mono muted">'+esc(buyerId)+'</span> (saldo: '+rupiah(d.balance)+')</h3>'
+      + (w.source==='web' ? '<p><span class="badge warn">Daftar web · belum ada dompet</span></p>' : '')
       + ((d.transactions||[]).length
         ? '<table><tr><th>Tanggal</th><th>Jenis</th><th>Jumlah</th><th>Ref</th><th>Catatan</th></tr>'+d.transactions.map(t=>`<tr>
           <td>${esc(t.created_at||'')}</td><td>${esc(WALLET_KIND_LABEL[t.kind] || t.kind)}</td>
